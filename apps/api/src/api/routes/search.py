@@ -6,11 +6,11 @@ import time
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from src.core.auth import get_current_user_or_demo, require_repo_access
-from src.dependencies import get_db, get_vector_store
+from src.dependencies import get_db, get_vector_store, resolve_dependency
 from src.models.database import User
 from src.models.schemas import ChunkType, SearchQuery, SearchResponse, SearchResult
 
@@ -20,15 +20,20 @@ router = APIRouter()
 @router.post("/", response_model=SearchResponse)
 async def search_code(
     query: SearchQuery,
+    request: Request,
     db: Session = Depends(get_db),
-    vector_store = Depends(get_vector_store),
     current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
     """Search code in a repository."""
     start_time = time.time()
 
-    # Verify repository exists and caller is authorized
+    # Verify repository exists and caller is authorized before initializing AI services
     require_repo_access(db, query.repo_id, current_user)
+
+    try:
+        vector_store = resolve_dependency(request, get_vector_store)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Search service unavailable: {exc}") from exc
 
     # Get query embedding
     embedding_service = vector_store._embedding_service

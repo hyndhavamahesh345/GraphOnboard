@@ -1,0 +1,175 @@
+{
+  "repository": "https://github.com/pallets/click",
+  "commit_sha": "656c391b60c93f2cb052967f7e9c66a8d678900d",
+  "categories": [
+    "architecture",
+    "entry_points",
+    "symbol_tracing",
+    "dependencies",
+    "test_discovery",
+    "debugging",
+    "feature_implementation"
+  ],
+  "questions": [
+    {
+      "id": "Q01",
+      "category": "architecture",
+      "question": "Explain the overall architecture of Click and its core modules.",
+      "seed_files": ["src/click/__init__.py", "src/click/core.py", "src/click/decorators.py"],
+      "expected_files": ["src/click/__init__.py", "src/click/core.py", "src/click/decorators.py", "src/click/utils.py"],
+      "expected_symbols": ["Context", "Command", "Group", "Parameter", "Option", "Argument", "command", "echo"]
+    },
+    {
+      "id": "Q02",
+      "category": "architecture",
+      "question": "How are decorators separated from core command execution classes?",
+      "seed_files": ["src/click/decorators.py", "src/click/core.py"],
+      "expected_files": ["src/click/decorators.py", "src/click/core.py"],
+      "expected_symbols": ["command", "group", "option", "argument", "Command", "Group", "Option", "Argument"]
+    },
+    {
+      "id": "Q03",
+      "category": "architecture",
+      "question": "How does Click structure parameter type conversion and validation?",
+      "seed_files": ["src/click/types.py", "src/click/core.py"],
+      "expected_files": ["src/click/types.py", "src/click/core.py"],
+      "expected_symbols": ["ParamType", "Parameter", "type_cast_value", "convert"]
+    },
+    {
+      "id": "Q04",
+      "category": "entry_points",
+      "question": "Where does package initialization expose Click's public API?",
+      "seed_files": ["src/click/__init__.py"],
+      "expected_files": ["src/click/__init__.py"],
+      "expected_symbols": ["Command", "Context", "Group", "command", "option", "echo"]
+    },
+    {
+      "id": "Q05",
+      "category": "entry_points",
+      "question": "Where does CLI execution begin when a decorated Click command is called?",
+      "seed_files": ["src/click/core.py"],
+      "expected_files": ["src/click/core.py"],
+      "expected_symbols": ["Command.__call__", "Command.main", "Command.invoke"]
+    },
+    {
+      "id": "Q06",
+      "category": "entry_points",
+      "question": "How does the Click test runner invoke a command without spawning a subprocess?",
+      "seed_files": ["src/click/testing.py"],
+      "expected_files": ["src/click/testing.py", "src/click/core.py"],
+      "expected_symbols": ["CliRunner", "CliRunner.invoke", "Result"]
+    },
+    {
+      "id": "Q07",
+      "category": "symbol_tracing",
+      "question": "What does Context do and how is it created during Command execution?",
+      "seed_files": ["src/click/core.py"],
+      "expected_files": ["src/click/core.py"],
+      "expected_symbols": ["Context", "Command.make_context", "Command.invoke"]
+    },
+    {
+      "id": "Q08",
+      "category": "symbol_tracing",
+      "question": "What calls echo() across the repository and where is it defined?",
+      "seed_files": ["src/click/utils.py"],
+      "expected_files": ["src/click/utils.py", "src/click/__init__.py", "src/click/termui.py"],
+      "expected_symbols": ["echo", "secho", "EchoingStdin"]
+    },
+    {
+      "id": "Q09",
+      "category": "symbol_tracing",
+      "question": "How does Parameter.type_cast_value interact with ParamType?",
+      "seed_files": ["src/click/core.py", "src/click/types.py"],
+      "expected_files": ["src/click/core.py", "src/click/types.py"],
+      "expected_symbols": ["Parameter", "ParamType", "convert"]
+    },
+    {
+      "id": "Q10",
+      "category": "symbol_tracing",
+      "question": "How does Group dispatch to subcommands compared to a plain Command?",
+      "seed_files": ["src/click/core.py"],
+      "expected_files": ["src/click/core.py"],
+      "expected_symbols": ["Group", "Group.invoke", "Group.resolve_command", "Command"]
+    },
+    {
+      "id": "Q11",
+      "category": "dependencies",
+      "question": "Which modules depend on src/click/exceptions.py?",
+      "seed_files": ["src/click/exceptions.py"],
+      "expected_files": ["src/click/exceptions.py", "src/click/core.py", "src/click/parser.py"],
+      "expected_symbols": ["ClickException", "UsageError", "BadParameter", "Abort", "Exit"]
+    },
+    {
+      "id": "Q12",
+      "category": "dependencies",
+      "question": "Which components interact with Option and Argument parsing?",
+      "seed_files": ["src/click/parser.py", "src/click/core.py"],
+      "expected_files": ["src/click/parser.py", "src/click/core.py"],
+      "expected_symbols": ["_OptionParser", "Option", "Argument", "Parameter"]
+    },
+    {
+      "id": "Q13",
+      "category": "dependencies",
+      "question": "What are the highest-connectivity god nodes in Click and what do they connect?",
+      "seed_files": ["src/click/utils.py", "src/click/decorators.py", "src/click/core.py"],
+      "expected_files": ["src/click/utils.py", "src/click/decorators.py", "src/click/core.py"],
+      "expected_symbols": ["echo", "command", "option", "Context", "Command", "argument"]
+    },
+    {
+      "id": "Q14",
+      "category": "test_discovery",
+      "question": "Which test files cover Context propagation and pass_context?",
+      "seed_files": ["tests/test_context.py", "src/click/core.py"],
+      "expected_files": ["tests/test_context.py", "src/click/core.py"],
+      "expected_symbols": ["Context", "pass_context", "make_pass_decorator"]
+    },
+    {
+      "id": "Q15",
+      "category": "test_discovery",
+      "question": "Which tests validate CliRunner stream isolation and echo behavior?",
+      "seed_files": ["tests/test_testing.py", "src/click/testing.py"],
+      "expected_files": ["tests/test_testing.py", "src/click/testing.py"],
+      "expected_symbols": ["CliRunner", "EchoingStdin", "test_runner", "test_echo_stdin_prompts"]
+    },
+    {
+      "id": "Q16",
+      "category": "test_discovery",
+      "question": "Which tests should be run after changing option parsing in src/click/core.py?",
+      "seed_files": ["tests/test_options.py", "tests/test_parser.py"],
+      "expected_files": ["tests/test_options.py", "tests/test_parser.py", "tests/test_basic.py"],
+      "expected_symbols": ["Option", "option", "_OptionParser"]
+    },
+    {
+      "id": "Q17",
+      "category": "debugging",
+      "question": "Where are BadParameter and UsageError raised and formatted when CLI arguments fail validation?",
+      "seed_files": ["src/click/exceptions.py", "src/click/core.py"],
+      "expected_files": ["src/click/exceptions.py", "src/click/core.py", "src/click/types.py"],
+      "expected_symbols": ["BadParameter", "UsageError", "ParamType.fail"]
+    },
+    {
+      "id": "Q18",
+      "category": "debugging",
+      "question": "Where does shell completion resolve context hierarchies and completions?",
+      "seed_files": ["src/click/shell_completion.py"],
+      "expected_files": ["src/click/shell_completion.py", "src/click/core.py"],
+      "expected_symbols": ["ShellComplete", "get_completions", "_resolve_context"]
+    },
+    {
+      "id": "Q19",
+      "category": "feature_implementation",
+      "question": "Which files should be modified to add a new option parameter attribute to @click.option()?",
+      "seed_files": ["src/click/decorators.py", "src/click/core.py"],
+      "expected_files": ["src/click/decorators.py", "src/click/core.py", "tests/test_options.py"],
+      "expected_symbols": ["option", "Option", "Parameter"]
+    },
+    {
+      "id": "Q20",
+      "category": "feature_implementation",
+      "question": "Which files are involved in adding a new built-in ParamType?",
+      "seed_files": ["src/click/types.py", "src/click/__init__.py"],
+      "expected_files": ["src/click/types.py", "src/click/__init__.py", "tests/test_types.py"],
+      "expected_symbols": ["ParamType", "convert"]
+    }
+  ]
+}

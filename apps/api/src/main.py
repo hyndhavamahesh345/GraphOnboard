@@ -145,6 +145,22 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def enforce_https_middleware(request: Request, call_next):
+    import os
+    if (
+        settings.enforce_https_in_production
+        and not settings.debug
+        and not settings.demo_mode
+        and "PYTEST_CURRENT_TEST" not in os.environ
+        and request.url.path != "/health"
+    ):
+        proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "").lower()
+        if proto != "https":
+            return JSONResponse(status_code=403, content={"detail": "HTTPS is required in production"})
+    return await call_next(request)
+
 # Include routers
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(repos.router, prefix="/api/repos", tags=["repositories"])

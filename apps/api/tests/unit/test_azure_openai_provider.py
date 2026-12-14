@@ -5,6 +5,8 @@ These tests never reach the network: they assert on how the clients are construc
 which is where every Azure-vs-OpenAI divergence actually lives.
 """
 
+from types import SimpleNamespace
+
 import pytest
 import tiktoken
 from openai import APIStatusError, AuthenticationError, NotFoundError
@@ -14,6 +16,28 @@ from src.core.embeddings.factory import create_embedding_service
 from src.core.embeddings.openai_embeddings import OpenAIEmbeddings
 from src.core.llm.factory import create_llm
 from src.core.llm.openai_llm import OpenAILLM
+
+
+@pytest.fixture(autouse=True)
+def _deterministic_tiktoken(monkeypatch):
+    """Avoid network BPE downloads in sandbox while preserving KeyError on unknown models."""
+    known_models = {
+        "text-embedding-3-small": "cl100k_base",
+        "text-embedding-3-large": "cl100k_base",
+        "text-embedding-ada-002": "cl100k_base",
+        "gpt-4o": "o200k_base",
+    }
+
+    def _fake_encoding(name: str):
+        return SimpleNamespace(name=name, encode=lambda text: [ord(c) for c in text])
+
+    def _fake_encoding_for_model(model: str):
+        if model not in known_models:
+            raise KeyError(model)
+        return _fake_encoding(known_models[model])
+
+    monkeypatch.setattr(tiktoken, "get_encoding", _fake_encoding)
+    monkeypatch.setattr(tiktoken, "encoding_for_model", _fake_encoding_for_model)
 
 
 def _azure_settings(**overrides):

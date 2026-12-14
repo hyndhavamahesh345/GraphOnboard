@@ -268,11 +268,17 @@ class Settings(BaseSettings):
     chat_graph_max_edges: int = 30
     chat_graph_max_chars: int = 4500
 
-    # Phase 7: Authentication & multi-tenant security
+    # Phase 7 & 8: Authentication & multi-tenant security
     auth_secret_key: Optional[str] = None
     auth_access_token_expire_minutes: int = 15
     auth_refresh_token_expire_days: int = 7
     auth_cookie_secure: bool = False
+    enforce_https_in_production: bool = True
+    github_server_token_admin_only: bool = True
+    auth_login_rate_limit: int = 10
+    auth_register_rate_limit: int = 5
+    auth_refresh_rate_limit: int = 30
+    auth_rate_limit_window_seconds: int = 60
 
     @field_validator(*_BLANK_MEANS_DEFAULT, mode="before")
     @classmethod

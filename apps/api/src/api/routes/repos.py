@@ -12,14 +12,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from src.core.auth import get_current_user_or_demo, require_repo_access
+from src.core.auth import get_current_user_or_demo, require_repo_access, resolve_repo_github_token
 from src.core.demo_mode import (
     assert_demo_repo_mutation_allowed,
     get_demo_repository,
     is_demo_mode,
 )
 from src.core.github.repo_manager import RepoManager
-from src.dependencies import get_db, get_graph_store, get_session_factory, get_vector_store
+from src.dependencies import get_db, get_graph_store, get_session_factory, get_vector_store, resolve_dependency
 from src.models.database import IndexingStatus, Repository, User
 from src.models.schemas import RepoCreate, RepoListResponse, RepoResponse
 from src.services.indexing_service import IndexingService
@@ -67,9 +67,10 @@ async def create_repository(
     """
     assert_demo_repo_mutation_allowed("import")
 
-    # Parse GitHub URL
+    # Parse and validate GitHub URL
     repo_manager = RepoManager()
     try:
+        repo_manager.validate_github_url(str(repo.github_url))
         owner, name = repo_manager.parse_github_url(str(repo.github_url))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -104,7 +105,12 @@ async def create_repository(
     # Auto-detect default branch if not specified
     branch = repo.branch
     if not branch:
-        branch = await repo_manager.get_default_branch(str(repo.github_url))
+        user_token, allow_server = resolve_repo_github_token(db, owner_id)
+        branch = await repo_manager.get_default_branch(
+            str(repo.github_url),
+            github_token=user_token,
+            allow_server_token=allow_server,
+        )
         logger.info(f"Auto-detected default branch: {branch}")
 
     # Create new repository record owned by the authenticated user
@@ -217,16 +223,21 @@ async def get_indexing_progress(
 @router.delete("/{repo_id}")
 async def delete_repository(
     repo_id: str,
+    request: Request,
     db: Session = Depends(get_db),
-    vector_store = Depends(get_vector_store),
     current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
     """Delete a repository and all associated data."""
     assert_demo_repo_mutation_allowed("delete")
     repo = require_repo_access(db, repo_id, current_user)
 
-    # Delete from vector store
-    await vector_store.delete_collection(repo_id)
+    # Delete from vector store only after authorization; missing AI credentials
+    # must not block an authorized user from deleting their repository.
+    try:
+        vector_store = resolve_dependency(request, get_vector_store)
+        await vector_store.delete_collection(repo_id)
+    except Exception as exc:
+        logger.warning("Skipping vector store cleanup for %s: %s", repo_id, exc)
 
     # Remove the Neo4j projection before the SQL rows go, so a failure here leaves the
     # authoritative data intact and retryable rather than orphaning a subgraph.
@@ -260,7 +271,12 @@ async def get_repo_file_content(
 
     repo_manager = RepoManager()
     try:
-        content = await repo_manager.get_file_content(repo.github_owner, repo.github_name, path)
+        content = await repo_manager.get_file_content(
+            repo.github_owner,
+            repo.github_name,
+            path,
+            tenant_id=repo.owner_id,
+        )
         return {"content": content}
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="File not found")

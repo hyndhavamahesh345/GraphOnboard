@@ -15,6 +15,7 @@ class IndexingStatus(str, Enum):
     CLONING = "cloning"
     PARSING = "parsing"
     EMBEDDING = "embedding"
+    PARTIAL = "partial"
     COMPLETED = "completed"
     FAILED = "failed"
 

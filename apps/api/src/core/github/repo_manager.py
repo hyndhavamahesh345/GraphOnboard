@@ -7,7 +7,9 @@ import logging
 import os
 import re
 import shutil
+import stat
 import subprocess
+import sys
 from pathlib import Path
 from typing import Optional, Tuple
 from urllib.parse import unquote, urlparse, urlunparse
@@ -22,6 +24,18 @@ logger = logging.getLogger(__name__)
 GITHUB_TOKEN_HOSTS = frozenset({"github.com", "www.github.com"})
 
 
+def _rmtree_robust(path: Path | str) -> None:
+    """Remove directory tree even when Windows marks .git pack files read-only."""
+    def _handle_readonly(func, target, _exc_info):
+        os.chmod(target, stat.S_IWRITE)
+        func(target)
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_handle_readonly)
+    else:
+        shutil.rmtree(path, onerror=_handle_readonly)
+
+
 class RepoManager:
     """Manages GitHub repository operations."""
 
@@ -30,12 +44,28 @@ class RepoManager:
         self._repos_dir.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
-    def _authenticated_url(github_url: str) -> str:
+    def validate_github_url(github_url: str) -> None:
+        """Ensure clone URL uses HTTPS and targets github.com."""
+        parsed = urlparse((github_url or "").strip())
+        hostname = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or hostname not in GITHUB_TOKEN_HOSTS:
+            raise ValueError("Only https://github.com/<owner>/<repo> URLs are permitted.")
+
+    @staticmethod
+    def _authenticated_url(
+        github_url: str,
+        github_token: Optional[str] = None,
+        allow_server_token: bool = False,
+    ) -> str:
         """
-        Return the clone URL with the GitHub token injected, but only when the URL's
-        host is exactly a GitHub host. Any other host gets the URL unchanged.
+        Return the clone URL with a GitHub token injected, ONLY when:
+        - `github_token` (explicit per-user token) is provided, OR
+        - `allow_server_token=True` (admin or demo mode) and `settings.github_token` is set.
+        And only when the URL's host is an exact GitHub host.
         """
-        token = settings.github_token
+        token = (github_token or "").strip()
+        if not token and allow_server_token:
+            token = (settings.github_token or "").strip()
         if not token:
             return github_url
 
@@ -50,16 +80,17 @@ class RepoManager:
         return urlunparse(parsed._replace(netloc=netloc))
 
     @staticmethod
-    def _redact(text: str) -> str:
+    def _redact(text: str, extra_secret: Optional[str] = None) -> str:
         """
-        Strip the GitHub token from subprocess output before it is logged, stored in
-        Repository.indexing_error, or streamed to a client. git echoes the full clone
-        URL -- credentials included -- in messages like 'fatal: repository ... not found'.
+        Strip GitHub tokens from subprocess output before logging, storing in DB, or returning.
         """
-        token = settings.github_token
-        if not token or not text:
+        if not text:
             return text
-        return text.replace(token, "***")
+        redacted = text
+        for secret in (extra_secret, settings.github_token):
+            if secret:
+                redacted = redacted.replace(secret, "***")
+        return redacted
 
     @staticmethod
     def _sanitize_repo_segment(value: str, label: str) -> str:
@@ -87,13 +118,33 @@ class RepoManager:
 
         return owner, name
 
-    def get_local_path(self, owner: str, name: str) -> Path:
-        """Get local path for a repository."""
-        return self._repos_dir / owner / name
+    def get_local_path(self, owner: str, name: str, tenant_id: Optional[str] = None) -> Path:
+        """Get local path for a repository, isolated per tenant when tenant_id is set."""
+        safe_owner = self._sanitize_repo_segment(owner, "owner")
+        safe_name = self._sanitize_repo_segment(name, "name")
+        base = self._repos_dir.resolve()
+        if tenant_id:
+            safe_tenant = self._sanitize_repo_segment(tenant_id, "tenant")
+            target = (base / safe_tenant / safe_owner / safe_name).resolve()
+        else:
+            target = (base / safe_owner / safe_name).resolve()
+        if not target.is_relative_to(base):
+            raise ValueError("Invalid repository checkout path")
+        return target
 
-    async def get_default_branch(self, github_url: str) -> str:
+    async def get_default_branch(
+        self,
+        github_url: str,
+        github_token: Optional[str] = None,
+        allow_server_token: bool = False,
+    ) -> str:
         """Get the default branch of a repository using git ls-remote."""
-        url = self._authenticated_url(github_url)
+        self.validate_github_url(github_url)
+        url = self._authenticated_url(
+            github_url,
+            github_token=github_token,
+            allow_server_token=allow_server_token,
+        )
 
         try:
             result = subprocess.run(
@@ -112,7 +163,7 @@ class RepoManager:
                         if ref_part.startswith("refs/heads/"):
                             return ref_part.replace("refs/heads/", "")
         except Exception as e:
-            logger.warning(f"Failed to detect default branch: {e}")
+            logger.warning(f"Failed to detect default branch: {self._redact(str(e), github_token)}")
 
         # Fallback to main
         return "main"
@@ -122,32 +173,50 @@ class RepoManager:
         github_url: str,
         owner: str,
         name: str,
-        branch: str = None
+        branch: str = None,
+        github_token: Optional[str] = None,
+        allow_server_token: bool = False,
+        tenant_id: Optional[str] = None,
     ) -> Path:
         """Clone a repository with shallow clone for speed."""
-        local_path = self.get_local_path(owner, name)
+        self.validate_github_url(github_url)
+        local_path = self.get_local_path(owner, name, tenant_id=tenant_id)
 
         # Remove existing if present
         if local_path.exists():
-            shutil.rmtree(local_path)
+            _rmtree_robust(local_path)
 
         local_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Auto-detect default branch if not specified
         if not branch:
-            branch = await self.get_default_branch(github_url)
+            branch = await self.get_default_branch(
+                github_url,
+                github_token=github_token,
+                allow_server_token=allow_server_token,
+            )
             logger.info(f"Detected default branch: {branch}")
 
-        # Build clone command
+        if branch.startswith("-") or any(c in branch for c in ("\n", "\r", "\x00")):
+            raise ValueError("Invalid branch name")
+
+        # Build clone command (use -- to prevent option injection)
         cmd = [
             "git", "clone",
             "--depth", "1",
             "--single-branch",
             "--branch", branch,
+            "--",
         ]
 
-        # Inject the token only for genuine GitHub hosts (see _authenticated_url).
-        cmd.append(self._authenticated_url(github_url))
+        # Inject the token only for genuine GitHub hosts and authorized callers.
+        cmd.append(
+            self._authenticated_url(
+                github_url,
+                github_token=github_token,
+                allow_server_token=allow_server_token,
+            )
+        )
 
         cmd.append(str(local_path))
 
@@ -164,7 +233,7 @@ class RepoManager:
             if result.returncode != 0:
                 # Redact: stderr contains the credentialed clone URL, and this message
                 # is persisted to Repository.indexing_error and served over the API.
-                raise Exception(f"Git clone failed: {self._redact(result.stderr)}")
+                raise Exception(f"Git clone failed: {self._redact(result.stderr, github_token)}")
 
             return local_path
 
@@ -189,16 +258,22 @@ class RepoManager:
     async def cleanup_local_repo(self, local_path: str):
         """Remove local repository copy."""
         if local_path and os.path.exists(local_path):
-            shutil.rmtree(local_path)
+            _rmtree_robust(local_path)
             logger.info(f"Cleaned up {local_path}")
 
-    async def get_file_content(self, owner: str, name: str, file_path: str) -> str:
+    async def get_file_content(
+        self,
+        owner: str,
+        name: str,
+        file_path: str,
+        tenant_id: Optional[str] = None,
+    ) -> str:
         """Read content of a specific file in the repository."""
         requested_path = Path(file_path)
         if requested_path.is_absolute():
             raise ValueError(f"Invalid file path: {file_path}")
 
-        repo_root = self.get_local_path(owner, name).resolve()
+        repo_root = self.get_local_path(owner, name, tenant_id=tenant_id).resolve()
         target_path = (repo_root / requested_path).resolve()
 
         # Security check: Ensure target is within repo root

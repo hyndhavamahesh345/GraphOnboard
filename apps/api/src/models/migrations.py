@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import List
 
 from sqlalchemy import inspect, text
@@ -152,6 +153,39 @@ def run_pending_migrations(engine: Engine) -> List[str]:
             "ALTER TABLE repositories ADD COLUMN owner_id VARCHAR(36)", applied,
         )
 
+        _add_column(
+            connection, "users", "is_admin",
+            "ALTER TABLE users ADD COLUMN is_admin INTEGER DEFAULT 0", applied,
+        )
+        _add_column(
+            connection, "users", "github_token_encrypted",
+            "ALTER TABLE users ADD COLUMN github_token_encrypted TEXT", applied,
+        )
+        _add_column(
+            connection, "refresh_tokens", "family_id",
+            "ALTER TABLE refresh_tokens ADD COLUMN family_id VARCHAR(36)", applied,
+        )
+        for tbl in (
+            "code_files",
+            "code_dependencies",
+            "code_chunks",
+            "chat_sessions",
+            "learning_paths",
+            "learning_syllabi",
+            "learning_lessons",
+            "lesson_progress",
+            "user_xp",
+            "achievements",
+            "graph_node_interactions",
+            "graphify_snapshots",
+            "onboarding_paths",
+            "onboarding_progress",
+        ):
+            _add_column(
+                connection, tbl, "user_id",
+                f"ALTER TABLE {tbl} ADD COLUMN user_id VARCHAR(36)", applied,
+            )
+
         connection.execute(
             text(
                 "CREATE INDEX IF NOT EXISTS ix_repositories_owner_id "
@@ -168,7 +202,63 @@ def run_pending_migrations(engine: Engine) -> List[str]:
         )
         applied.append("ix_code_dependencies_repo")
 
+    _drop_legacy_github_url_unique_sqlite(engine, applied)
+
     if applied:
         logger.info("Applied runtime migrations: %s", ", ".join(applied))
 
     return applied
+
+
+def _drop_legacy_github_url_unique_sqlite(engine: Engine, applied: List[str]) -> None:
+    """Rebuild SQLite repositories table if it still carries the pre-Phase-7 UNIQUE(github_url)."""
+    if engine.dialect.name != "sqlite":
+        return
+
+    with engine.connect() as check_conn:
+        row = check_conn.execute(
+            text("SELECT sql FROM sqlite_master WHERE type='table' AND name='repositories'")
+        ).fetchone()
+    if not row or not row[0]:
+        return
+    ddl = row[0]
+    cleaned_ddl = re.sub(r",\s*UNIQUE\s*\(\s*github_url\s*\)", "", ddl, flags=re.IGNORECASE)
+    if cleaned_ddl == ddl:
+        return
+
+    new_ddl = re.sub(
+        r"CREATE\s+TABLE\s+repositories\b",
+        "CREATE TABLE repositories__new",
+        cleaned_ddl,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+    raw_conn = engine.raw_connection()
+    try:
+        cursor = raw_conn.cursor()
+        cursor.execute("PRAGMA foreign_keys=OFF")
+        try:
+            cursor.execute("BEGIN")
+            cursor.execute(new_ddl)
+            cursor.execute("INSERT INTO repositories__new SELECT * FROM repositories")
+            cursor.execute("DROP TABLE repositories")
+            cursor.execute("ALTER TABLE repositories__new RENAME TO repositories")
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS ix_repositories_owner_id ON repositories (owner_id)"
+            )
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS ix_repositories_status ON repositories (status)"
+            )
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS ix_repositories_github ON repositories (github_owner, github_name)"
+            )
+            raw_conn.commit()
+        except Exception:
+            raw_conn.rollback()
+            raise
+        finally:
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+        applied.append("repositories.drop_legacy_github_url_unique")
+    finally:
+        raw_conn.close()

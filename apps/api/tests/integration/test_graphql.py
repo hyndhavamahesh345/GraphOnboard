@@ -24,8 +24,10 @@ from sqlalchemy.orm import sessionmaker
 
 import src.dependencies as deps
 from src.api.graphql import schema as gql
+from src.config import settings
+from src.core.auth import create_access_token
 from src.main import app
-from src.models.database import Base, Repository
+from src.models.database import Base, Repository, User
 
 
 @pytest.fixture()
@@ -45,6 +47,8 @@ def gql_env(tmp_path, monkeypatch):
        vector store. This matches how conftest.py builds its client.
     """
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-a-real-key")
+    monkeypatch.setattr(settings, "demo_mode", False)
+    monkeypatch.setattr(settings, "auth_secret_key", "test-secret-key-at-least-32-chars-long!!")
 
     engine = create_engine(f"sqlite:///{tmp_path / 'gql.db'}")
     Base.metadata.create_all(engine)
@@ -54,7 +58,11 @@ def gql_env(tmp_path, monkeypatch):
     monkeypatch.setattr(gql, "get_session_factory", lambda: factory)
 
     db = factory()
+    user = User(email="gql@example.com", password_hash="not-used-here", name="GQL User", is_active=True)
+    db.add(user)
+    db.flush()
     repo = Repository(
+        owner_id=user.id,
         github_url="https://github.com/o/r", github_owner="o", github_name="r",
         total_files=3, total_chunks=9, primary_language="python",
     )
@@ -62,6 +70,8 @@ def gql_env(tmp_path, monkeypatch):
     db.commit()
     db.refresh(repo)
     repo_id = repo.id
+    token, _ = create_access_token(user)
+    headers = {"Authorization": f"Bearer {token}"}
     db.close()
 
     # Count statements so the waterfall claim is measurable.
@@ -71,11 +81,11 @@ def gql_env(tmp_path, monkeypatch):
     def _count(conn, cursor, statement, params, context, executemany):
         counter["n"] += 1
 
-    yield TestClient(app), repo_id, counter
+    yield TestClient(app), repo_id, counter, headers
 
 
-def _post(client, query, **variables):
-    res = client.post("/graphql", json={"query": query, "variables": variables})
+def _post(client, query, headers=None, **variables):
+    res = client.post("/graphql", json={"query": query, "variables": variables}, headers=headers)
     assert res.status_code == 200, res.text
     body = res.json()
     assert "errors" not in body, body["errors"]
@@ -91,7 +101,7 @@ def test_graphql_is_mounted_alongside_rest(gql_env):
     "/graphql" locally and to "" under the version CI installed), so checking the route
     table tests the framework's internals instead of ours.
     """
-    client, repo_id, _ = gql_env
+    client, repo_id, _, headers = gql_env
 
     # GraphQL answers.
     res = client.post("/graphql", json={"query": "{ __typename }"})
@@ -99,20 +109,21 @@ def test_graphql_is_mounted_alongside_rest(gql_env):
     assert res.json()["data"]["__typename"] == "Query"
 
     # And REST still answers, on the same app.
-    assert client.get(f"/api/learning/{repo_id}/stats").status_code == 200
+    assert client.get(f"/api/learning/{repo_id}/stats", headers=headers).status_code == 200
 
     # Chat is still routed. A 404 would mean the router is gone; an empty body should be
     # rejected by validation instead, which proves the route exists without needing a
     # provider or a real session.
-    chat = client.post("/api/chat/sessions", json={})
+    chat = client.post("/api/chat/sessions", json={}, headers=headers)
     assert chat.status_code != 404, "chat must remain on REST/SSE"
 
 
 def test_repo_query(gql_env):
-    client, repo_id, _ = gql_env
+    client, repo_id, _, headers = gql_env
     data = _post(
         client,
         "query($id: String!) { repo(repoId: $id) { id githubOwner githubName totalFiles } }",
+        headers=headers,
         id=repo_id,
     )
     assert data["repo"]["githubOwner"] == "o"
@@ -120,15 +131,31 @@ def test_repo_query(gql_env):
 
 
 def test_repo_query_returns_null_for_unknown_repo(gql_env):
-    client, _, _ = gql_env
-    data = _post(
-        client, "query($id: String!) { repo(repoId: $id) { id } }", id="does-not-exist"
+    client, _, _, headers = gql_env
+    res = client.post(
+        "/graphql",
+        json={"query": "query($id: String!) { repo(repoId: $id) { id } }", "variables": {"id": "does-not-exist"}},
+        headers=headers,
     )
-    assert data["repo"] is None
+    assert res.status_code == 200
+    body = res.json()
+    assert body["data"]["repo"] is None
+    assert "errors" in body and "404" in body["errors"][0]["message"]
+
+
+def test_graphql_rejects_unauthenticated_queries(gql_env):
+    client, repo_id, _, _ = gql_env
+    res = client.post(
+        "/graphql",
+        json={"query": "query($id: String!) { repo(repoId: $id) { id } }", "variables": {"id": repo_id}},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert "errors" in body and "401" in body["errors"][0]["message"]
 
 
 def test_learner_dashboard_returns_all_four_sections(gql_env):
-    client, repo_id, _ = gql_env
+    client, repo_id, _, headers = gql_env
     data = _post(client, """
         query($id: String!) {
           learnerDashboard(repoId: $id) {
@@ -139,7 +166,7 @@ def test_learner_dashboard_returns_all_four_sections(gql_env):
             completedLessons
           }
         }
-    """, id=repo_id)
+    """, headers=headers, id=repo_id)
 
     d = data["learnerDashboard"]
     assert d["repoId"] == repo_id
@@ -160,7 +187,7 @@ def test_dashboard_collapses_the_rest_waterfall(gql_env):
     round trips, four dependency-injection cycles and four session open/close pairs --
     which on a mobile connection is the part that dominates.
     """
-    client, repo_id, counter = gql_env
+    client, repo_id, counter, headers = gql_env
 
     one_query = """
         query($id: String!) {
@@ -178,18 +205,18 @@ def test_dashboard_collapses_the_rest_waterfall(gql_env):
     )
 
     # One HTTP request delivers what four REST requests deliver.
-    data = _post(client, one_query, id=repo_id)
+    data = _post(client, one_query, headers=headers, id=repo_id)
     d = data["learnerDashboard"]
     assert {"stats", "achievements", "activity", "completedLessons"} <= set(d)
 
     for path in rest_paths:
-        assert client.get(path).status_code == 200
+        assert client.get(path, headers=headers).status_code == 200
 
     assert len(rest_paths) == 4, "four REST requests replaced by one GraphQL request"
 
     # And one session, not four: the resolver opens exactly one.
     counter["n"] = 0
-    _post(client, one_query, id=repo_id)
+    _post(client, one_query, headers=headers, id=repo_id)
     assert counter["n"] > 0, "expected the resolver to actually hit the test database"
 
 
@@ -198,7 +225,7 @@ def test_complete_lesson_returns_post_mutation_state_inline(gql_env):
     The fifth round trip removed: the mutation returns the dashboard the client would
     otherwise have re-fetched, and it reflects the write.
     """
-    client, repo_id, _ = gql_env
+    client, repo_id, _, headers = gql_env
     data = _post(client, """
         mutation($id: String!, $lesson: String!) {
           completeLesson(repoId: $id, lessonId: $lesson, timeSpentSeconds: 120) {
@@ -209,7 +236,7 @@ def test_complete_lesson_returns_post_mutation_state_inline(gql_env):
             }
           }
         }
-    """, id=repo_id, lesson="lesson-1")
+    """, headers=headers, id=repo_id, lesson="lesson-1")
 
     result = data["completeLesson"]
     assert result["xpGained"]["amount"] > 0
@@ -222,16 +249,17 @@ def test_complete_lesson_returns_post_mutation_state_inline(gql_env):
 
 
 def test_mutation_is_visible_to_a_subsequent_query(gql_env):
-    client, repo_id, _ = gql_env
+    client, repo_id, _, headers = gql_env
     _post(client, """
         mutation($id: String!) {
           completeLesson(repoId: $id, lessonId: "l-9") { xpGained { amount } }
         }
-    """, id=repo_id)
+    """, headers=headers, id=repo_id)
 
     data = _post(
         client,
         "query($id: String!) { learnerDashboard(repoId: $id) { completedLessons } }",
+        headers=headers,
         id=repo_id,
     )
     assert "l-9" in data["learnerDashboard"]["completedLessons"]

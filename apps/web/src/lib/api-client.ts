@@ -382,6 +382,7 @@ class ApiClient {
       try {
         const res = await globalThis.fetch(`${this.baseUrl}/api/auth/refresh`, {
           method: 'POST',
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
           credentials: 'include',
         });
         if (!res.ok) {
@@ -405,6 +406,7 @@ class ApiClient {
     try {
       await globalThis.fetch(`${this.baseUrl}/api/auth/logout`, {
         method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'include',
       });
     } finally {

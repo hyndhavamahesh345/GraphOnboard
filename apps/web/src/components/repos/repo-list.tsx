@@ -23,7 +23,7 @@ interface RepoCardProps {
   allowDelete: boolean;
 }
 
-function RepoCard({ repo, onDelete, allowDelete }: RepoCardProps) {
+export function RepoCard({ repo, onDelete, allowDelete }: RepoCardProps) {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handleDelete = async (e: React.MouseEvent) => {
@@ -42,6 +42,7 @@ function RepoCard({ repo, onDelete, allowDelete }: RepoCardProps) {
 
   const statusConfig: Record<string, { color: string; label: string; pulse?: boolean }> = {
     completed: { color: 'text-emerald-400', label: 'Ready' },
+    partial: { color: 'text-amber-400', label: 'Partial' },
     failed: { color: 'text-red-400', label: 'Failed' },
     pending: { color: 'text-amber-400', label: 'Queue', pulse: true },
     cloning: { color: 'text-blue-400', label: 'Cloning', pulse: true },
@@ -51,8 +52,12 @@ function RepoCard({ repo, onDelete, allowDelete }: RepoCardProps) {
 
   const status = statusConfig[repo.status] || statusConfig.pending;
   const isReady = repo.status === 'completed';
+  const isPartial = repo.status === 'partial';
+  const hasGraphAndLearning = isReady || isPartial;
   const statusHelpText: Partial<Record<Repository['status'], string>> = {
     embedding: 'Embedding can hit provider rate limits (HTTP 429). Retries are automatic and indexing will continue.',
+    partial:
+      'Partial index: Graphify graph and onboarding modules are ready. Vector embeddings or LLM credentials are missing, so semantic search and AI chat are unavailable.',
   };
   const helpText = statusHelpText[repo.status];
 
@@ -64,7 +69,7 @@ function RepoCard({ repo, onDelete, allowDelete }: RepoCardProps) {
       exit={{ opacity: 0, scale: 0.95 }}
       whileHover={{ y: -5 }}
       className={`group relative bg-zinc-900/40 border border-white/5 rounded-3xl p-6 backdrop-blur-sm overflow-hidden transition-colors ${
-        isReady ? 'hover:border-indigo-500/30' : 'opacity-80'
+        hasGraphAndLearning ? 'hover:border-indigo-500/30' : 'opacity-80'
       }`}
     >
       <div className="absolute top-6 right-6 flex items-center gap-2">
@@ -94,6 +99,8 @@ function RepoCard({ repo, onDelete, allowDelete }: RepoCardProps) {
       <div className="grid grid-cols-3 gap-2 mb-6">
         <Link
           href={isReady ? `/repos/${repo.id}/chat` : '#'}
+          aria-disabled={!isReady}
+          title={isPartial ? 'AI chat is unavailable for partial indexes without embedding/LLM credentials' : undefined}
           className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border border-white/5 transition-colors ${
             isReady
               ? 'bg-zinc-800/20 hover:bg-indigo-500/10 hover:border-indigo-500/20 text-indigo-300'
@@ -104,9 +111,10 @@ function RepoCard({ repo, onDelete, allowDelete }: RepoCardProps) {
           <span className="text-xs font-medium">Chat</span>
         </Link>
         <Link
-          href={isReady ? `/repos/${repo.id}/learn` : '#'}
+          href={hasGraphAndLearning ? `/repos/${repo.id}/learn` : '#'}
+          aria-disabled={!hasGraphAndLearning}
           className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border border-white/5 transition-colors ${
-            isReady
+            hasGraphAndLearning
               ? 'bg-zinc-800/20 hover:bg-purple-500/10 hover:border-purple-500/20 text-purple-300'
               : 'bg-zinc-800/10 text-zinc-600 cursor-not-allowed'
           }`}
@@ -115,10 +123,11 @@ function RepoCard({ repo, onDelete, allowDelete }: RepoCardProps) {
           <span className="text-xs font-medium">Learn</span>
         </Link>
         <Link
-          href={isReady ? `/repos/${repo.id}/learn?tab=graph` : '#'}
+          href={hasGraphAndLearning ? `/repos/${repo.id}/learn?tab=graph` : '#'}
+          aria-disabled={!hasGraphAndLearning}
           onClick={(e) => e.stopPropagation()}
           className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border border-white/5 transition-colors ${
-            isReady
+            hasGraphAndLearning
               ? 'bg-zinc-800/20 hover:bg-emerald-500/10 hover:border-emerald-500/20 text-emerald-300 cursor-pointer'
               : 'bg-zinc-800/10 text-zinc-600 cursor-not-allowed'
           }`}

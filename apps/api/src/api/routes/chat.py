@@ -25,6 +25,7 @@ from src.dependencies import (
     get_db,
     get_llm_service,
     get_vector_store,
+    resolve_dependency,
 )
 from src.models.database import ChatMessage, ChatSession, User
 from src.models.schemas import (
@@ -145,8 +146,6 @@ async def send_message(
     message: ChatMessageCreate,
     request: Request,
     db: Session = Depends(get_db),
-    llm_service=Depends(get_llm_service),
-    vector_store=Depends(get_vector_store),
     chat_cache=Depends(get_chat_cache),
     current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
@@ -157,6 +156,12 @@ async def send_message(
 
     require_repo_access(db, session.repository_id, current_user)
     await enforce_demo_soft_limit(request, "chat")
+
+    try:
+        llm_service = resolve_dependency(request, get_llm_service)
+        vector_store = resolve_dependency(request, get_vector_store)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"AI service unavailable: {exc}") from exc
 
     # Build history from persisted messages using explicit ordering.
     prior_messages = (

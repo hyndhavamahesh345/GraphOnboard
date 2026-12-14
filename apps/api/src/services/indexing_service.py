@@ -84,12 +84,19 @@ class IndexingService:
             self._db.commit()
             await self._publish_progress(repo_id, "cloning", "Cloning repository...", 0)
 
+            # Resolve per-user GitHub token (never use server-wide GITHUB_TOKEN for non-admin users)
+            from src.core.auth import resolve_repo_github_token
+            user_token, allow_server_token = resolve_repo_github_token(self._db, repo.owner_id)
+
             # Clone repository
             local_path = await self._repo_manager.clone_repository(
                 repo.github_url,
                 repo.github_owner,
                 repo.github_name,
                 repo.default_branch,
+                github_token=user_token,
+                allow_server_token=allow_server_token,
+                tenant_id=repo.owner_id,
             )
             repo.local_path = str(local_path)
             repo.last_commit_sha = await self._repo_manager.get_current_commit(local_path)

@@ -75,11 +75,21 @@ function ChatPageContent({ repoId }: { repoId: string }) {
                 </div>
             </header>
 
-            <main className="flex-1 min-h-0">
-                <ChatInterface
-                    sessionId={sessionId}
-                    repoName={`${repo.github_owner}/${repo.github_name}`}
-                />
+            <main className="flex-1 min-h-0 flex flex-col">
+                {repo.status === 'partial' && (
+                    <div
+                        role="status"
+                        className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200"
+                    >
+                        Partial index: vector embeddings or LLM credentials are unavailable, so semantic search and AI chat responses are degraded or unavailable. Graphify graph and onboarding remain available in Learn.
+                    </div>
+                )}
+                <div className="flex-1 min-h-0">
+                    <ChatInterface
+                        sessionId={sessionId}
+                        repoName={`${repo.github_owner}/${repo.github_name}`}
+                    />
+                </div>
             </main>
         </div>
     );

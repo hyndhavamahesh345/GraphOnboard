@@ -47,6 +47,8 @@ class User(Base):
     name = Column(String(255), nullable=True)
     password_hash = Column(String(500), nullable=False)
     is_active = Column(Integer, default=1)
+    is_admin = Column(Integer, default=0)
+    github_token_encrypted = Column(Text, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     repositories = relationship("Repository", back_populates="owner")
@@ -59,6 +61,7 @@ class RefreshToken(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    family_id = Column(String(36), nullable=False, default=lambda: str(uuid.uuid4()), index=True)
     token_hash = Column(String(64), nullable=False, unique=True, index=True)
     expires_at = Column(DateTime, nullable=False)
     revoked_at = Column(DateTime, nullable=True)
@@ -135,6 +138,7 @@ class CodeFile(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
 
     # File info
     path = Column(String(1000), nullable=False)
@@ -183,6 +187,7 @@ class CodeDependency(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
 
     # Repo-relative paths, matching CodeFile.path so they can be joined or mapped.
     source_path = Column(String(1000), nullable=False)
@@ -219,6 +224,7 @@ class CodeChunk(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
     file_id = Column(String(36), ForeignKey("code_files.id"), nullable=False)
 
     # Chunk identification
@@ -262,6 +268,7 @@ class ChatSession(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
 
     title = Column(String(255), nullable=True)
 
@@ -309,6 +316,7 @@ class LearningPath(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
 
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
@@ -327,6 +335,7 @@ class LearningSyllabus(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
 
     persona = Column(String(50), nullable=False)
     syllabus_json = Column(JSON, nullable=False)  # Full syllabus data
@@ -345,6 +354,7 @@ class LearningLesson(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
 
     persona = Column(String(50), nullable=True)
     lesson_id = Column(String(100), nullable=False)
@@ -369,6 +379,7 @@ class LessonProgress(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
 
     lesson_id = Column(String(100), nullable=False)
     module_id = Column(String(100), nullable=True)
@@ -428,6 +439,7 @@ class Achievement(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
 
     achievement_key = Column(String(50), nullable=False)  # e.g., "first_lesson", "streak_7"
     category = Column(String(30), nullable=True)  # learning, streak, explorer, challenge
@@ -447,6 +459,7 @@ class GraphNodeInteraction(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
     node_id = Column(String(1000), nullable=False)
     viewed_at = Column(DateTime, default=datetime.utcnow)
 
@@ -462,6 +475,7 @@ class GraphifySnapshot(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
     commit_sha = Column(String(40), nullable=False, default="unknown")
 
     status = Column(String(20), nullable=False, default="completed")
@@ -565,6 +579,7 @@ class OnboardingPath(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
     commit_sha = Column(String(40), nullable=False, default="working_tree")
     snapshot_id = Column(String(36), nullable=True)
 
@@ -591,6 +606,7 @@ class OnboardingProgress(Base):
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    user_id = Column(String(36), nullable=True, index=True)
     commit_sha = Column(String(40), nullable=False, default="working_tree")
     user_id = Column(String(100), nullable=False, default="default")
 

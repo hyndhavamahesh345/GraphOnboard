@@ -1,8 +1,18 @@
 from types import SimpleNamespace
 
 import pytest
+import tiktoken
 
 from src.core.embeddings import openai_embeddings as openai_module
+
+
+@pytest.fixture(autouse=True)
+def _deterministic_tiktoken(monkeypatch):
+    def _fake_encoding(name: str):
+        return SimpleNamespace(name=name, encode=lambda text: [ord(c) for c in text])
+
+    monkeypatch.setattr(tiktoken, "get_encoding", _fake_encoding)
+    monkeypatch.setattr(tiktoken, "encoding_for_model", lambda _model: _fake_encoding("cl100k_base"))
 
 
 class FakeRateLimitError(Exception):

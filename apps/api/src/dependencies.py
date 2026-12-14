@@ -7,7 +7,7 @@ import logging
 from functools import lru_cache
 from typing import Generator
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -18,6 +18,12 @@ from src.core.vectorstore.chroma_store import ChromaStore
 from src.services.learning_service import LearningService
 
 logger = logging.getLogger(__name__)
+
+
+def resolve_dependency(request: Request, dep):
+    """Resolve a FastAPI dependency lazily while honoring app.dependency_overrides."""
+    provider = request.app.dependency_overrides.get(dep, dep)
+    return provider()
 
 
 # Database
