@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { DemoBanner } from '@/components/common/demo-banner';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { SiteFooter } from '@/components/common/site-footer';
+import { AuthGuard } from '@/components/common/auth-guard';
 
 export default function ReposPage() {
     const [repos, setRepos] = useState<Repository[]>([]);
@@ -33,7 +34,8 @@ export default function ReposPage() {
     }, []);
 
     return (
-        <div className="bg-zinc-950">
+        <AuthGuard>
+            <div className="bg-zinc-950">
             <div className="min-h-screen">
                 {/* Header */}
                 <nav className="border-b border-white/5 fixed top-0 w-full bg-zinc-950/80 backdrop-blur-md z-50">
@@ -71,5 +73,6 @@ export default function ReposPage() {
             </div>
             <SiteFooter />
         </div>
+        </AuthGuard>
     );
 }

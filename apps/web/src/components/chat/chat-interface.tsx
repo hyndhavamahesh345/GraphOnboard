@@ -16,9 +16,11 @@ interface Message {
         intent?: string;
         profile?: string;
         grounding?: string;
+        graph_available?: boolean;
         latency_ms?: {
             retrieval?: number;
             rerank?: number;
+            graph?: number;
         };
     };
     sources?: Array<{
@@ -303,6 +305,15 @@ export function ChatInterface({ sessionId, repoName, initialMessages = [] }: Cha
                                                             {message.meta.grounding && (
                                                                 <span className="rounded-md border border-zinc-700 px-2 py-1">
                                                                     Grounding: {message.meta.grounding}
+                                                                </span>
+                                                            )}
+                                                            {message.meta.graph_available && (
+                                                                <span
+                                                                    title="Graphify static AST & semantic graph context included separately from file citations"
+                                                                    className="inline-flex items-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-cyan-300"
+                                                                >
+                                                                    <Network size={10} />
+                                                                    Graphify Context
                                                                 </span>
                                                             )}
                                                         </div>

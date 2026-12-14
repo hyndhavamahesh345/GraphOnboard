@@ -12,11 +12,14 @@ import re
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import AsyncGenerator, Dict, List, Optional
+from typing import TYPE_CHECKING, AsyncGenerator, Dict, List, Optional
 
 from src.config import settings
 from src.core.cache.chat_cache import ChatCache
 from src.core.llm.base import STREAM_ERROR_MARKER
+
+if TYPE_CHECKING:
+    from src.services.graph_retrieval_service import GraphRetrievalResult, GraphRetrievalService
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +68,12 @@ class RetrievalDiagnostics:
     rerank_time_ms: float
     cache_hit: bool
     grounding: str
+    graph_available: bool = False
+    graph_nodes_count: int = 0
+    graph_edges_count: int = 0
+    graph_extracted_edges: int = 0
+    graph_inferred_edges: int = 0
+    graph_time_ms: float = 0.0
 
 
 @dataclass
@@ -76,6 +85,7 @@ class RetrievalResult:
     intent: str
     profile: str
     diagnostics: RetrievalDiagnostics
+    graph_context: Optional["GraphRetrievalResult"] = None
 
 
 class RAGPipeline:
@@ -151,11 +161,21 @@ Repository context:
 {context}""",
     }
 
-    def __init__(self, vector_store, llm_service, repo_id: str, chat_cache: Optional[ChatCache] = None):
+    def __init__(
+        self,
+        vector_store,
+        llm_service,
+        repo_id: str,
+        chat_cache: Optional[ChatCache] = None,
+        graph_retriever: Optional["GraphRetrievalService"] = None,
+        commit_sha: Optional[str] = None,
+    ):
         self._vector_store = vector_store
         self._llm = llm_service
         self._repo_id = repo_id
         self._chat_cache = chat_cache
+        self._graph_retriever = graph_retriever
+        self._commit_sha = commit_sha
 
     def classify_intent(self, query: str, mode: str = "auto") -> ChatIntent:
         """Classify user intent with deterministic rules."""
@@ -482,11 +502,29 @@ Repository context:
         rerank_elapsed_ms = (time.perf_counter() - rerank_started) * 1000
 
         selected = chunks[:limit]
+
+        # Phase 2: Enrich with Graphify structural context (non-fatal fallback)
+        graph_context: Optional["GraphRetrievalResult"] = None
+        if self._graph_retriever is not None and settings.chat_graph_retrieval_enabled:
+            try:
+                graph_context = self._graph_retriever.retrieve_context(
+                    repo_id=self._repo_id,
+                    query=query,
+                    retrieved_chunks=selected,
+                    commit_sha=self._commit_sha,
+                )
+            except Exception as exc:
+                logger.warning("Graph retrieval failed for repo=%s; falling back to vector RAG: %s", self._repo_id, exc)
+                graph_context = None
+
         docs_hits = sum(1 for chunk in selected if self._is_docs_path(chunk.file_path))
         if intent == ChatIntent.OVERVIEW:
             grounding = "high" if docs_hits >= 1 else "medium" if selected else "low"
         else:
             grounding = "high" if selected else "low"
+
+        graph_nodes_count = len(graph_context.nodes) if graph_context and graph_context.available else 0
+        graph_edges_count = len(graph_context.edges) if graph_context and graph_context.available else 0
 
         diagnostics = RetrievalDiagnostics(
             intent=intent.value,
@@ -498,10 +536,16 @@ Repository context:
             rerank_time_ms=rerank_elapsed_ms,
             cache_hit=cache_hit,
             grounding=grounding,
+            graph_available=bool(graph_context and graph_context.available and (graph_nodes_count > 0 or graph_edges_count > 0)),
+            graph_nodes_count=graph_nodes_count,
+            graph_edges_count=graph_edges_count,
+            graph_extracted_edges=graph_context.extracted_edge_count if graph_context else 0,
+            graph_inferred_edges=graph_context.inferred_edge_count if graph_context else 0,
+            graph_time_ms=graph_context.retrieval_time_ms if graph_context else 0.0,
         )
 
         logger.info(
-            "Retrieval complete repo=%s intent=%s profile=%s cache_hit=%s candidates=%s selected=%s grounding=%s",
+            "Retrieval complete repo=%s intent=%s profile=%s cache_hit=%s candidates=%s selected=%s grounding=%s graph_nodes=%s graph_edges=%s",
             self._repo_id,
             intent.value,
             profile.value,
@@ -509,6 +553,8 @@ Repository context:
             len(chunks),
             len(selected),
             grounding,
+            graph_nodes_count,
+            graph_edges_count,
         )
 
         return RetrievalResult(
@@ -517,6 +563,7 @@ Repository context:
             intent=intent.value,
             profile=profile.value,
             diagnostics=diagnostics,
+            graph_context=graph_context,
         )
 
     def _extract_json(self, text: str) -> Optional[Dict[str, object]]:
@@ -637,44 +684,55 @@ Repository context:
             return "markdown"
         return ""
 
-    def _build_context(self, chunks: List[RetrievedChunk], max_chars: Optional[int] = None) -> str:
-        """Build context payload grouped by file with strict size limits."""
-        if not chunks:
+    def _build_context(
+        self,
+        chunks: List[RetrievedChunk],
+        max_chars: Optional[int] = None,
+        graph_context: Optional["GraphRetrievalResult"] = None,
+    ) -> str:
+        """Build context payload grouped by file with strict size limits, plus optional Graphify context."""
+        has_graph = bool(graph_context and graph_context.available and graph_context.formatted_context)
+        if not chunks and not has_graph:
             return "No relevant repository context found."
 
         budget = max_chars or settings.chat_context_max_chars
-        by_file: Dict[str, List[RetrievedChunk]] = {}
-        for chunk in chunks:
-            by_file.setdefault(chunk.file_path, []).append(chunk)
-
         parts: List[str] = []
         total_chars = 0
 
-        parts.append("### Files Referenced")
-        for file_path in by_file.keys():
-            parts.append(f"- `{file_path}`")
-        parts.append("")
+        if chunks:
+            by_file: Dict[str, List[RetrievedChunk]] = {}
+            for chunk in chunks:
+                by_file.setdefault(chunk.file_path, []).append(chunk)
 
-        for file_path, file_chunks in by_file.items():
-            if total_chars >= budget:
-                parts.append("*Context truncated due to budget.*")
-                break
-            parts.append(f"### {file_path}")
-            for chunk in file_chunks:
-                content = chunk.content.strip()
-                if len(content) > 1800:
-                    content = content[:1800] + "\n... [truncated]"
-                lang = self._language_for_file(file_path)
-                header = f"**{chunk.chunk_type.upper()}** `{chunk.chunk_name or 'unnamed'}` (L{chunk.start_line}-{chunk.end_line})"
-                body = f"{header}\n```{lang}\n{content}\n```\n"
-                if total_chars + len(body) > budget:
+            parts.append("### Files Referenced")
+            for file_path in by_file.keys():
+                parts.append(f"- `{file_path}`")
+            parts.append("")
+
+            for file_path, file_chunks in by_file.items():
+                if total_chars >= budget:
                     parts.append("*Context truncated due to budget.*")
-                    total_chars = budget
                     break
-                parts.append(body)
-                total_chars += len(body)
+                parts.append(f"### {file_path}")
+                for chunk in file_chunks:
+                    content = chunk.content.strip()
+                    if len(content) > 1800:
+                        content = content[:1800] + "\n... [truncated]"
+                    lang = self._language_for_file(file_path)
+                    header = f"**{chunk.chunk_type.upper()}** `{chunk.chunk_name or 'unnamed'}` (L{chunk.start_line}-{chunk.end_line})"
+                    body = f"{header}\n```{lang}\n{content}\n```\n"
+                    if total_chars + len(body) > budget:
+                        parts.append("*Context truncated due to budget.*")
+                        total_chars = budget
+                        break
+                    parts.append(body)
+                    total_chars += len(body)
 
-        return "\n".join(parts)
+        if has_graph and graph_context is not None:
+            parts.append("")
+            parts.append(graph_context.formatted_context)
+
+        return "\n".join(parts).strip()
 
     def _apply_history_budget(self, history: Optional[List[Dict[str, str]]]) -> List[Dict[str, str]]:
         if not history:
@@ -705,7 +763,19 @@ Repository context:
     ) -> List[Dict[str, str]]:
         intent = ChatIntent(context.intent)
         template = self.SYSTEM_PROMPTS.get(intent, self.SYSTEM_PROMPTS[ChatIntent.IMPLEMENTATION])
-        system = template.format(context=self._build_context(context.chunks))
+        assembled_context = self._build_context(
+            context.chunks,
+            graph_context=context.graph_context,
+        )
+        system = template.format(context=assembled_context)
+        if context.graph_context and context.graph_context.available and context.graph_context.formatted_context:
+            system += (
+                "\n\nGraph Evidence Instructions:\n"
+                "- Distinguish EXTRACTED (verified static AST) relationships from INFERRED or AMBIGUOUS relationships.\n"
+                "- Never present an INFERRED relationship as a verified fact.\n"
+                "- Graphify may not capture all runtime/dynamic relationships; do not claim complete impact analysis.\n"
+                "- State clearly if the graph does not contain enough information."
+            )
         messages: List[Dict[str, str]] = [{"role": "system", "content": system}]
         messages.extend(self._apply_history_budget(history))
         messages.append({"role": "user", "content": query})
@@ -729,6 +799,12 @@ Repository context:
         payload = json.dumps(budgeted, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(payload.encode()).hexdigest()
 
+    def _cache_chunk_ids(self, context: RetrievalResult) -> List[str]:
+        ids = [chunk.id for chunk in context.chunks[:12]]
+        if context.graph_context and context.graph_context.snapshot_id:
+            ids.append(f"graph:{context.graph_context.snapshot_id}")
+        return ids
+
     async def _get_cached_answer(
         self,
         query: str,
@@ -737,12 +813,11 @@ Repository context:
     ) -> Optional[str]:
         if not self._chat_cache:
             return None
-        top_chunk_ids = [chunk.id for chunk in context.chunks[:12]]
         return await self._chat_cache.get_answer(
             repo_id=self._repo_id,
             question=query,
             intent=context.intent,
-            top_chunk_ids=top_chunk_ids,
+            top_chunk_ids=self._cache_chunk_ids(context),
             model=self._llm_model_name(),
             history_digest=self._history_digest(history),
         )
@@ -761,12 +836,11 @@ Repository context:
         if STREAM_ERROR_MARKER in answer:
             logger.warning("Skipping answer cache write for repo=%s: response was interrupted", self._repo_id)
             return
-        top_chunk_ids = [chunk.id for chunk in context.chunks[:12]]
         await self._chat_cache.set_answer(
             repo_id=self._repo_id,
             question=query,
             intent=context.intent,
-            top_chunk_ids=top_chunk_ids,
+            top_chunk_ids=self._cache_chunk_ids(context),
             model=self._llm_model_name(),
             answer=answer,
             history_digest=self._history_digest(history),

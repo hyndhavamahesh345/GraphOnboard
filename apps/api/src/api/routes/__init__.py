@@ -1,3 +1,3 @@
-from . import chat, learning, platform, repos, search
+from . import auth, chat, graphify, learning, onboarding, platform, repos, search
 
-__all__ = ["repos", "chat", "search", "learning", "platform"]
+__all__ = ["auth", "repos", "chat", "search", "learning", "platform", "graphify", "onboarding"]

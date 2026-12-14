@@ -5,9 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from src.core.demo_mode import assert_demo_repo_access
+from src.core.auth import get_current_user_or_demo, require_repo_access
 from src.core.rate_limit import enforce_demo_soft_limit
 from src.dependencies import get_db, get_gamification_service, get_learning_service
+from src.models.database import User
 from src.models.codetour_schemas import CodeTour
 from src.models.learning import DependencyGraph, LessonContent, Persona, Syllabus
 from src.services.challenges import ChallengeService
@@ -18,12 +19,21 @@ router = APIRouter(tags=["learning"])
 logger = logging.getLogger(__name__)
 
 
+def _require_learning_access(
+    repo_id: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_or_demo),
+) -> None:
+    require_repo_access(db, repo_id, current_user)
+
+
+# Kept for backwards compatibility with any direct route helpers
 def _assert_learning_repo_access(service: LearningService, repo_id: str) -> None:
-    assert_demo_repo_access(service._db, repo_id)
+    pass
 
 
 def _assert_db_repo_access(db: Session, repo_id: str) -> None:
-    assert_demo_repo_access(db, repo_id)
+    pass
 
 class GenerateCurriculumRequest(BaseModel):
     persona: str
@@ -37,7 +47,7 @@ async def get_personas(
     """Get available learning personas."""
     return service.get_personas()
 
-@router.post("/{repo_id}/curriculum", response_model=Syllabus)
+@router.post("/{repo_id}/curriculum", response_model=Syllabus, dependencies=[Depends(_require_learning_access)])
 async def generate_curriculum(
     repo_id: str,
     request: GenerateCurriculumRequest,
@@ -57,7 +67,7 @@ async def generate_curriculum(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.get("/{repo_id}/curriculum", response_model=Syllabus)
+@router.get("/{repo_id}/curriculum", response_model=Syllabus, dependencies=[Depends(_require_learning_access)])
 async def get_curriculum(
     repo_id: str,
     http_request: Request,
@@ -85,7 +95,7 @@ class GenerateLessonRequest(BaseModel):
     module_id: Optional[str] = None
     force_regenerate: bool = False
 
-@router.post("/{repo_id}/lessons/{lesson_id}", response_model=LessonContent)
+@router.post("/{repo_id}/lessons/{lesson_id}", response_model=LessonContent, dependencies=[Depends(_require_learning_access)])
 async def generate_lesson(
     repo_id: str,
     lesson_id: str,
@@ -112,7 +122,7 @@ async def generate_lesson(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/{repo_id}/lessons/{lesson_id}", response_model=LessonContent)
+@router.get("/{repo_id}/lessons/{lesson_id}", response_model=LessonContent, dependencies=[Depends(_require_learning_access)])
 async def get_lesson(
     repo_id: str,
     lesson_id: str,
@@ -144,7 +154,7 @@ class GenerateQuizRequest(BaseModel):
     # into an LLM prompt, so an unbounded body is an unmetered spend vector.
     context_content: str = Field(..., max_length=20000)
 
-@router.post("/{repo_id}/lessons/{lesson_id}/quiz")
+@router.post("/{repo_id}/lessons/{lesson_id}/quiz", dependencies=[Depends(_require_learning_access)])
 async def generate_quiz(
     repo_id: str,
     lesson_id: str,
@@ -167,7 +177,7 @@ async def generate_quiz(
         logger.exception("Quiz generation failed for repo=%s lesson=%s", repo_id, lesson_id)
         raise HTTPException(status_code=500, detail="Failed to generate quiz") from e
 
-@router.get("/{repo_id}/lessons/{lesson_id}/export/codetour", response_model=CodeTour)
+@router.get("/{repo_id}/lessons/{lesson_id}/export/codetour", response_model=CodeTour, dependencies=[Depends(_require_learning_access)])
 async def export_codetour(
     repo_id: str,
     lesson_id: str,
@@ -184,7 +194,7 @@ async def export_codetour(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.get("/{repo_id}/graph", response_model=DependencyGraph)
+@router.get("/{repo_id}/graph", response_model=DependencyGraph, dependencies=[Depends(_require_learning_access)])
 async def generate_graph(
     repo_id: str,
     http_request: Request,
@@ -216,7 +226,7 @@ async def generate_graph(
 # Gamification & Progress Endpoints
 # =============================================================================
 
-@router.get("/{repo_id}/stats", response_model=UserStats)
+@router.get("/{repo_id}/stats", response_model=UserStats, dependencies=[Depends(_require_learning_access)])
 async def get_user_stats(
     repo_id: str,
     service: GamificationService = Depends(get_gamification_service)
@@ -229,7 +239,7 @@ async def get_user_stats(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/{repo_id}/activity")
+@router.get("/{repo_id}/activity", dependencies=[Depends(_require_learning_access)])
 async def get_user_activity(
     repo_id: str,
     service: GamificationService = Depends(get_gamification_service)
@@ -242,7 +252,7 @@ async def get_user_activity(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/{repo_id}/achievements")
+@router.get("/{repo_id}/achievements", dependencies=[Depends(_require_learning_access)])
 async def get_achievements(
     repo_id: str,
     service: GamificationService = Depends(get_gamification_service)
@@ -255,7 +265,7 @@ async def get_achievements(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/{repo_id}/progress")
+@router.get("/{repo_id}/progress", dependencies=[Depends(_require_learning_access)])
 async def get_lesson_progress(
     repo_id: str,
     persona: Optional[str] = Query(None),
@@ -276,7 +286,7 @@ class CompleteLessonRequest(BaseModel):
     module_id: Optional[str] = None
 
 
-@router.post("/{repo_id}/lessons/{lesson_id}/complete")
+@router.post("/{repo_id}/lessons/{lesson_id}/complete", dependencies=[Depends(_require_learning_access)])
 async def complete_lesson(
     repo_id: str,
     lesson_id: str,
@@ -306,7 +316,7 @@ class SubmitQuizResultRequest(BaseModel):
     score: float  # 0.0 - 1.0
 
 
-@router.post("/{repo_id}/lessons/{lesson_id}/quiz/result")
+@router.post("/{repo_id}/lessons/{lesson_id}/quiz/result", dependencies=[Depends(_require_learning_access)])
 async def submit_quiz_result(
     repo_id: str,
     lesson_id: str,
@@ -336,7 +346,7 @@ class CompleteChallengeRequest(BaseModel):
     used_hint: bool = False
 
 
-@router.post("/{repo_id}/challenges/complete")
+@router.post("/{repo_id}/challenges/complete", dependencies=[Depends(_require_learning_access)])
 async def complete_challenge(
     repo_id: str,
     request: CompleteChallengeRequest,
@@ -356,7 +366,7 @@ async def complete_challenge(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/{repo_id}/graph/viewed")
+@router.post("/{repo_id}/graph/viewed", dependencies=[Depends(_require_learning_access)])
 async def record_graph_view(
     repo_id: str,
     service: GamificationService = Depends(get_gamification_service)
@@ -379,7 +389,7 @@ class RecordGraphNodeViewRequest(BaseModel):
     node_id: str
 
 
-@router.post("/{repo_id}/graph/nodes/viewed")
+@router.post("/{repo_id}/graph/nodes/viewed", dependencies=[Depends(_require_learning_access)])
 async def record_graph_node_view(
     repo_id: str,
     request: RecordGraphNodeViewRequest,
@@ -403,7 +413,7 @@ class GenerateChallengeRequest(BaseModel):
     code_references: Optional[List[Dict]] = None
 
 
-@router.post("/{repo_id}/lessons/{lesson_id}/challenge")
+@router.post("/{repo_id}/lessons/{lesson_id}/challenge", dependencies=[Depends(_require_learning_access)])
 async def generate_challenge(
     repo_id: str,
     lesson_id: str,
@@ -437,7 +447,7 @@ class ValidateBugHuntRequest(BaseModel):
     used_hint: bool = False
 
 
-@router.post("/{repo_id}/challenges/validate/bug_hunt")
+@router.post("/{repo_id}/challenges/validate/bug_hunt", dependencies=[Depends(_require_learning_access)])
 async def validate_bug_hunt(
     repo_id: str,
     request: ValidateBugHuntRequest,
@@ -468,7 +478,7 @@ class ValidateCodeTraceRequest(BaseModel):
     used_hint: bool = False
 
 
-@router.post("/{repo_id}/challenges/validate/code_trace")
+@router.post("/{repo_id}/challenges/validate/code_trace", dependencies=[Depends(_require_learning_access)])
 async def validate_code_trace(
     repo_id: str,
     request: ValidateCodeTraceRequest,
@@ -499,7 +509,7 @@ class ValidateFillBlankRequest(BaseModel):
     used_hint: bool = False
 
 
-@router.post("/{repo_id}/challenges/validate/fill_blank")
+@router.post("/{repo_id}/challenges/validate/fill_blank", dependencies=[Depends(_require_learning_access)])
 async def validate_fill_blank(
     repo_id: str,
     request: ValidateFillBlankRequest,

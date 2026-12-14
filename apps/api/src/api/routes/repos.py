@@ -6,19 +6,21 @@ import asyncio
 import json
 import logging
 
+from typing import Optional
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from src.core.auth import get_current_user_or_demo, require_repo_access
 from src.core.demo_mode import (
-    assert_demo_repo_access,
     assert_demo_repo_mutation_allowed,
     get_demo_repository,
     is_demo_mode,
 )
 from src.core.github.repo_manager import RepoManager
 from src.dependencies import get_db, get_graph_store, get_session_factory, get_vector_store
-from src.models.database import IndexingStatus, Repository
+from src.models.database import IndexingStatus, Repository, User
 from src.models.schemas import RepoCreate, RepoListResponse, RepoResponse
 from src.services.indexing_service import IndexingService
 
@@ -57,6 +59,7 @@ async def create_repository(
     repo: RepoCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
     """
     Add a new repository for indexing.
@@ -71,15 +74,22 @@ async def create_repository(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    # Check if already exists
-    existing = db.query(Repository).filter(
+    owner_id = current_user.id if current_user else None
+
+    # Check if already exists for this owner
+    existing_q = db.query(Repository).filter(
         Repository.github_owner == owner,
-        Repository.github_name == name
-    ).first()
+        Repository.github_name == name,
+    )
+    if owner_id is not None:
+        existing_q = existing_q.filter(Repository.owner_id == owner_id)
+    else:
+        existing_q = existing_q.filter(Repository.owner_id.is_(None))
+    existing = existing_q.first()
 
     if existing:
-        if existing.status == IndexingStatus.FAILED:
-            # Allow re-indexing failed repos
+        if existing.status in {IndexingStatus.FAILED, IndexingStatus.PARTIAL}:
+            # Allow re-indexing failed or partially-indexed repos
             existing.status = IndexingStatus.PENDING
             existing.indexing_error = None
             db.commit()
@@ -97,8 +107,9 @@ async def create_repository(
         branch = await repo_manager.get_default_branch(str(repo.github_url))
         logger.info(f"Auto-detected default branch: {branch}")
 
-    # Create new repository record
+    # Create new repository record owned by the authenticated user
     db_repo = Repository(
+        owner_id=owner_id,
         github_url=str(repo.github_url),
         github_owner=owner,
         github_name=name,
@@ -120,15 +131,17 @@ async def list_repositories(
     skip: int = 0,
     limit: int = 20,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
-    """List all indexed repositories."""
+    """List repositories owned by the authenticated user (or featured repo in demo mode)."""
     if is_demo_mode():
         demo_repo = get_demo_repository(db)
         if demo_repo:
             return RepoListResponse(repositories=[demo_repo], total=1)
         return RepoListResponse(repositories=[], total=0)
 
-    query = db.query(Repository)
+    assert current_user is not None
+    query = db.query(Repository).filter(Repository.owner_id == current_user.id)
     total = query.count()
     repos = query.offset(skip).limit(limit).all()
 
@@ -139,16 +152,10 @@ async def list_repositories(
 async def get_repository(
     repo_id: str,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
     """Get repository details."""
-    assert_demo_repo_access(db, repo_id)
-
-    repo = db.query(Repository).filter(Repository.id == repo_id).first()
-
-    if not repo:
-        raise HTTPException(status_code=404, detail="Repository not found")
-
-    return repo
+    return require_repo_access(db, repo_id, current_user)
 
 
 @router.get("/{repo_id}/progress")
@@ -156,14 +163,10 @@ async def get_indexing_progress(
     repo_id: str,
     request: Request,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
     """Stream indexing progress updates via SSE."""
-    assert_demo_repo_access(db, repo_id)
-
-    repo = db.query(Repository).filter(Repository.id == repo_id).first()
-
-    if not repo:
-        raise HTTPException(status_code=404, detail="Repository not found")
+    require_repo_access(db, repo_id, current_user)
 
     async def progress_stream():
         """
@@ -216,15 +219,11 @@ async def delete_repository(
     repo_id: str,
     db: Session = Depends(get_db),
     vector_store = Depends(get_vector_store),
+    current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
     """Delete a repository and all associated data."""
     assert_demo_repo_mutation_allowed("delete")
-    assert_demo_repo_access(db, repo_id)
-
-    repo = db.query(Repository).filter(Repository.id == repo_id).first()
-
-    if not repo:
-        raise HTTPException(status_code=404, detail="Repository not found")
+    repo = require_repo_access(db, repo_id, current_user)
 
     # Delete from vector store
     await vector_store.delete_collection(repo_id)
@@ -254,14 +253,10 @@ async def get_repo_file_content(
     repo_id: str,
     path: str,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
     """Get content of a specific file."""
-    assert_demo_repo_access(db, repo_id)
-
-    repo = db.query(Repository).filter(Repository.id == repo_id).first()
-
-    if not repo:
-        raise HTTPException(status_code=404, detail="Repository not found")
+    repo = require_repo_access(db, repo_id, current_user)
 
     repo_manager = RepoManager()
     try:
@@ -285,6 +280,9 @@ async def seed_demo_repository(
     Seed a demo repository for immediate exploration.
     Returns the demo repo if it exists, or creates and indexes it.
     """
+    if not is_demo_mode():
+        raise HTTPException(status_code=403, detail="Demo seeding is only available in DEMO_MODE")
+
     from src.demo.seed_demo import DEMO_REPO
 
     # Check if already exists

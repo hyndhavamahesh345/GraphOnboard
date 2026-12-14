@@ -1,65 +1,100 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
-import { api } from '@/lib/api-client';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import { api, Repository } from '@/lib/api-client';
 import { ChatInterface } from '@/components/chat/chat-interface';
 import { DemoBanner } from '@/components/common/demo-banner';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { RepoContextBadge } from '@/components/common/repo-context-badge';
-
-export const dynamic = 'force-dynamic';
+import { AuthGuard } from '@/components/common/auth-guard';
 
 interface ChatPageProps {
     params: Promise<{ repoId: string }>;
 }
 
-export default async function ChatPage({ params }: ChatPageProps) {
-    const { repoId } = await params;
+function ChatPageContent({ repoId }: { repoId: string }) {
+    const router = useRouter();
+    const [repo, setRepo] = useState<Repository | null>(null);
+    const [sessionId, setSessionId] = useState<string | null>(null);
+    const [loading, setLoading] = useState(true);
 
-    let repo;
-    let session;
-
-    try {
-        repo = await api.getRepo(repoId);
-
-        if (repo.status !== 'completed') {
-            redirect(`/repos`);
+    useEffect(() => {
+        let cancelled = false;
+        async function init() {
+            try {
+                const r = await api.getRepo(repoId);
+                if (r.status !== 'completed' && r.status !== 'partial') {
+                    router.replace('/repos');
+                    return;
+                }
+                const s = await api.createSession(repoId);
+                if (!cancelled) {
+                    setRepo(r);
+                    setSessionId(s.id);
+                    setLoading(false);
+                }
+            } catch {
+                if (!cancelled) {
+                    router.replace('/repos');
+                }
+            }
         }
+        init();
+        return () => {
+            cancelled = true;
+        };
+    }, [repoId, router]);
 
-        session = await api.createSession(repoId);
-    } catch {
-        redirect('/repos');
+    if (loading || !repo || !sessionId) {
+        return (
+            <div className="flex h-screen items-center justify-center bg-slate-950 text-slate-400">
+                <Loader2 className="h-7 w-7 animate-spin" />
+            </div>
+        );
     }
 
     return (
-        <div className="h-screen flex flex-col bg-zinc-950">
-            {/* Header */}
-            <header className="flex-shrink-0 bg-zinc-900/50 border-b border-zinc-800">
-                <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
-                    <Link href="/repos" className="flex items-center gap-2 text-zinc-400 hover:text-white transition-colors">
-                        <ArrowLeft size={18} />
-                        <span className="text-sm">Repositories</span>
-                    </Link>
-
-                    <BrandLogo size="sm" />
-
-                    <RepoContextBadge
-                        repoName={`${repo.github_owner}/${repo.github_name}`}
-                        compact
-                        className="max-w-[280px]"
-                    />
+        <div className="h-screen flex flex-col bg-slate-950">
+            <DemoBanner />
+            <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-950/95 backdrop-blur-md">
+                <div className="flex items-center justify-between px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                        <Link
+                            href="/repos"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/80 px-2.5 py-1.5 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+                        >
+                            <ArrowLeft className="h-4 w-4" />
+                            <span>Repositories</span>
+                        </Link>
+                        <RepoContextBadge repoName={`${repo.github_owner}/${repo.github_name}`} />
+                    </div>
+                    <BrandLogo />
                 </div>
             </header>
 
-            <DemoBanner />
-
-            {/* Chat Interface */}
-            <div className="flex-1 min-h-0 overflow-hidden">
+            <main className="flex-1 min-h-0">
                 <ChatInterface
-                    sessionId={session.id}
+                    sessionId={sessionId}
                     repoName={`${repo.github_owner}/${repo.github_name}`}
                 />
-            </div>
+            </main>
         </div>
+    );
+}
+
+export default function ChatPage({ params }: ChatPageProps) {
+    const [repoId, setRepoId] = useState<string>('');
+
+    useEffect(() => {
+        params.then((p) => setRepoId(p.repoId));
+    }, [params]);
+
+    return (
+        <AuthGuard>
+            {repoId ? <ChatPageContent repoId={repoId} /> : null}
+        </AuthGuard>
     );
 }

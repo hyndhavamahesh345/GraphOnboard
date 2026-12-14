@@ -36,7 +36,9 @@ from typing import Dict, List, Optional
 import strawberry
 from starlette.concurrency import run_in_threadpool
 
-from src.core.demo_mode import assert_demo_repo_access
+from strawberry.types import Info
+
+from src.core.auth import require_repo_access
 from src.dependencies import get_session_factory
 from src.models.database import Repository
 from src.services.gamification import GamificationService
@@ -181,7 +183,7 @@ def _to_xp_gain(raw) -> XPGain:
 
 # --- blocking work, always off the event loop ------------------------------------
 
-def _load_dashboard_sync(repo_id: str, persona: Optional[str]) -> LearnerDashboard:
+def _load_dashboard_sync(repo_id: str, persona: Optional[str], user=None) -> LearnerDashboard:
     """
     All four reads in one session, on a worker thread.
 
@@ -190,7 +192,7 @@ def _load_dashboard_sync(repo_id: str, persona: Optional[str]) -> LearnerDashboa
     """
     db = get_session_factory()()
     try:
-        assert_demo_repo_access(db, repo_id)
+        require_repo_access(db, repo_id, user)
         service = GamificationService(db)
         return LearnerDashboard(
             repo_id=repo_id,
@@ -206,10 +208,11 @@ def _load_dashboard_sync(repo_id: str, persona: Optional[str]) -> LearnerDashboa
 def _complete_lesson_sync(
     repo_id: str, lesson_id: str, time_spent_seconds: int,
     persona: Optional[str], module_id: Optional[str],
+    user=None,
 ) -> CompleteLessonResult:
     db = get_session_factory()()
     try:
-        assert_demo_repo_access(db, repo_id)
+        require_repo_access(db, repo_id, user)
         service = GamificationService(db)
         xp_gain = service.record_lesson_complete(
             repo_id, lesson_id, time_spent_seconds, persona=persona, module_id=module_id
@@ -228,13 +231,10 @@ def _complete_lesson_sync(
         db.close()
 
 
-def _load_repo_sync(repo_id: str) -> Optional[RepoSummary]:
+def _load_repo_sync(repo_id: str, user=None) -> Optional[RepoSummary]:
     db = get_session_factory()()
     try:
-        assert_demo_repo_access(db, repo_id)
-        repo = db.query(Repository).filter(Repository.id == repo_id).first()
-        if not repo:
-            return None
+        repo = require_repo_access(db, repo_id, user)
         return RepoSummary(
             id=repo.id,
             github_owner=repo.github_owner,
@@ -253,8 +253,9 @@ def _load_repo_sync(repo_id: str) -> Optional[RepoSummary]:
 @strawberry.type
 class Query:
     @strawberry.field(description="Repository summary.")
-    async def repo(self, repo_id: str) -> Optional[RepoSummary]:
-        return await run_in_threadpool(_load_repo_sync, repo_id)
+    async def repo(self, info: Info, repo_id: str) -> Optional[RepoSummary]:
+        user = (info.context or {}).get("user")
+        return await run_in_threadpool(_load_repo_sync, repo_id, user)
 
     @strawberry.field(
         description=(
@@ -263,9 +264,10 @@ class Query:
         )
     )
     async def learner_dashboard(
-        self, repo_id: str, persona: Optional[str] = None
+        self, info: Info, repo_id: str, persona: Optional[str] = None
     ) -> LearnerDashboard:
-        return await run_in_threadpool(_load_dashboard_sync, repo_id, persona)
+        user = (info.context or {}).get("user")
+        return await run_in_threadpool(_load_dashboard_sync, repo_id, persona, user)
 
 
 @strawberry.type
@@ -278,14 +280,16 @@ class Mutation:
     )
     async def complete_lesson(
         self,
+        info: Info,
         repo_id: str,
         lesson_id: str,
         time_spent_seconds: int = 0,
         persona: Optional[str] = None,
         module_id: Optional[str] = None,
     ) -> CompleteLessonResult:
+        user = (info.context or {}).get("user")
         return await run_in_threadpool(
-            _complete_lesson_sync, repo_id, lesson_id, time_spent_seconds, persona, module_id
+            _complete_lesson_sync, repo_id, lesson_id, time_spent_seconds, persona, module_id, user
         )
 
 

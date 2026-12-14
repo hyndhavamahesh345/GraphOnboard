@@ -147,6 +147,19 @@ def run_pending_migrations(engine: Engine) -> List[str]:
         # (main.py). These indexes are declared on the model too, so this block only
         # matters for a database that predates the table and gets it via create_all
         # without the accompanying indexes -- it is idempotent either way.
+        _add_column(
+            connection, "repositories", "owner_id",
+            "ALTER TABLE repositories ADD COLUMN owner_id VARCHAR(36)", applied,
+        )
+
+        connection.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_repositories_owner_id "
+                "ON repositories (owner_id)"
+            )
+        )
+        applied.append("ix_repositories_owner_id")
+
         connection.execute(
             text(
                 "CREATE INDEX IF NOT EXISTS ix_code_dependencies_repo "

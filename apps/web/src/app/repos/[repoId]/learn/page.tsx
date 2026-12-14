@@ -3,12 +3,14 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Folder, LayoutDashboard, Loader2, MessageSquare, Network, X } from 'lucide-react';
+import { ArrowLeft, Compass, Folder, LayoutDashboard, Loader2, MessageSquare, Network, X } from 'lucide-react';
 import { api, Persona, Syllabus, LessonContent, UserStats, Achievement } from '@/lib/api-client';
 import { PersonaSelector } from '@/components/learning/persona-selector';
 import { SyllabusView } from '@/components/learning/syllabus-view';
 import { LessonView } from '@/components/learning/lesson-view';
 import { GraphView } from '@/components/learning/graph-view';
+import { GraphifyGraphView } from '@/components/learning/graphify-graph-view';
+import { OnboardingDashboard } from '@/components/learning/onboarding-dashboard';
 import { XPWidget } from '@/components/learning/XPWidget';
 import { AchievementsPanel, AchievementToast } from '@/components/learning/AchievementsPanel';
 import { XPGainPopup } from '@/components/learning/XPBar';
@@ -16,6 +18,7 @@ import { DashboardView } from '@/components/dashboard/dashboard-view';
 import { DemoBanner } from '@/components/common/demo-banner';
 import { RepoContextBadge } from '@/components/common/repo-context-badge';
 import { SiteFooter } from '@/components/common/site-footer';
+import { AuthGuard } from '@/components/common/auth-guard';
 
 interface LearnPageProps {
     params: Promise<{ repoId: string }>;
@@ -31,13 +34,14 @@ export default function LearnPage({ params }: LearnPageProps) {
     const [syllabus, setSyllabus] = useState<Syllabus | null>(null);
     const [selectedPersona, setSelectedPersona] = useState<string | null>(null);
     const [generating, setGenerating] = useState(false);
-    const [activeTab, setActiveTab] = useState<'syllabus' | 'graph' | 'dashboard'>('syllabus');
+    const [activeTab, setActiveTab] = useState<'onboarding' | 'syllabus' | 'graph' | 'dashboard'>('onboarding');
+    const [graphEngine, setGraphEngine] = useState<'graphify' | 'dependency'>('graphify');
 
     useEffect(() => {
         const urlParams = new URLSearchParams(window.location.search);
         const tab = urlParams.get('tab');
-        if (tab === 'graph') {
-            setActiveTab('graph');
+        if (tab === 'graph' || tab === 'syllabus' || tab === 'dashboard' || tab === 'onboarding') {
+            setActiveTab(tab);
         }
     }, []);
 
@@ -247,7 +251,8 @@ export default function LearnPage({ params }: LearnPageProps) {
     const repoDisplayName = repoName || repoId;
 
     return (
-        <div className="bg-slate-950 text-slate-200">
+        <AuthGuard>
+            <div className="bg-slate-950 text-slate-200">
             <div className="min-h-screen">
                 <DemoBanner />
                 {/* XP Gain Popup */}
@@ -365,8 +370,18 @@ export default function LearnPage({ params }: LearnPageProps) {
                         {/* Clean Tab Switcher */}
                         <div className="flex bg-slate-900/70 rounded-xl p-1 border border-slate-800">
                             <button
+                                onClick={() => setActiveTab('onboarding')}
+                                className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'onboarding'
+                                    ? 'bg-slate-800 text-slate-100 border border-slate-700'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                    }`}
+                            >
+                                <Compass size={14} />
+                                Onboarding
+                            </button>
+                            <button
                                 onClick={() => setActiveTab('dashboard')}
-                                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'dashboard'
+                                className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'dashboard'
                                     ? 'bg-slate-800 text-slate-100 border border-slate-700'
                                     : 'text-slate-400 hover:text-slate-200'
                                     }`}
@@ -376,7 +391,7 @@ export default function LearnPage({ params }: LearnPageProps) {
                             </button>
                             <button
                                 onClick={() => setActiveTab('syllabus')}
-                                className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'syllabus'
+                                className={`px-3 sm:px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'syllabus'
                                     ? 'bg-slate-800 text-slate-100 border border-slate-700'
                                     : 'text-slate-400 hover:text-slate-200'
                                     }`}
@@ -385,7 +400,7 @@ export default function LearnPage({ params }: LearnPageProps) {
                             </button>
                             <button
                                 onClick={() => setActiveTab('graph')}
-                                className={`flex items-center gap-1.5 px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'graph'
+                                className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'graph'
                                     ? 'bg-slate-800 text-slate-100 border border-slate-700'
                                     : 'text-slate-400 hover:text-slate-200'
                                     }`}
@@ -415,14 +430,52 @@ export default function LearnPage({ params }: LearnPageProps) {
                 </header>
 
                 {isGraphTab ? (
-                    <main className="h-[calc(100vh-82px)] min-h-[640px] w-full border-b border-slate-800 bg-slate-900/20">
-                        <div className="h-full w-full">
-                            <GraphView repoId={repoId} repoName={repoDisplayName} />
+                    <main className="flex h-[calc(100vh-82px)] min-h-[640px] w-full flex-col border-b border-slate-800 bg-slate-900/20">
+                        <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950/90 px-4 py-2">
+                            <span className="text-xs font-medium text-slate-400">Graph View Mode</span>
+                            <div className="flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs">
+                                <button
+                                    onClick={() => setGraphEngine('graphify')}
+                                    className={`rounded-md px-3 py-1 font-medium transition-colors ${
+                                        graphEngine === 'graphify'
+                                            ? 'bg-indigo-600 text-white'
+                                            : 'text-slate-400 hover:text-slate-200'
+                                    }`}
+                                >
+                                    Graphify Knowledge Graph
+                                </button>
+                                <button
+                                    onClick={() => setGraphEngine('dependency')}
+                                    className={`rounded-md px-3 py-1 font-medium transition-colors ${
+                                        graphEngine === 'dependency'
+                                            ? 'bg-indigo-600 text-white'
+                                            : 'text-slate-400 hover:text-slate-200'
+                                    }`}
+                                >
+                                    Dependency Graph
+                                </button>
+                            </div>
+                        </div>
+                        <div className="flex-1 min-h-0 w-full">
+                            {graphEngine === 'graphify' ? (
+                                <GraphifyGraphView repoId={repoId} />
+                            ) : (
+                                <GraphView repoId={repoId} repoName={repoDisplayName} />
+                            )}
                         </div>
                     </main>
                 ) : (
                     <main className="mx-auto max-w-5xl px-6 py-12">
-                        {activeTab === 'dashboard' && userStats ? (
+                        {activeTab === 'onboarding' ? (
+                            <OnboardingDashboard
+                                repoId={repoId}
+                                onOpenGraphTab={() => {
+                                    setGraphEngine('graphify');
+                                    setActiveTab('graph');
+                                }}
+                                onProgressUpdated={refreshStats}
+                            />
+                        ) : activeTab === 'dashboard' && userStats ? (
                             <DashboardView
                                 stats={userStats}
                                 achievements={achievements}
@@ -465,5 +518,6 @@ export default function LearnPage({ params }: LearnPageProps) {
             </div>
             <SiteFooter className={isGraphTab ? 'hidden' : undefined} />
         </div>
+        </AuthGuard>
     );
 }

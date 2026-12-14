@@ -120,26 +120,8 @@ class IndexingService:
             repo.total_chunks = len(chunks_data)
             self._db.commit()
 
-            # Update status to embedding
-            repo.status = IndexingStatus.EMBEDDING
-            self._db.commit()
-            await self._publish_progress(repo_id, "embedding", "Generating embeddings...", 80)
-
-            # Generate embeddings and store
-            if chunks_data:
-                await self._embed_and_store(repo_id, chunks_data)
-
-            # Derive the dependency graph while the clone is still on disk.
-            #
-            # This used to happen inside every graph request instead, which meant
-            # reading every source file off disk on the event loop behind a 45-second
-            # cache, and it silently produced a worse graph once the clone was gone
-            # (after a redeploy or container restart) because it fell back to the
-            # unresolved import strings on CodeFile. Doing it here is the only point
-            # where the working tree is guaranteed to exist.
-            #
-            # Deliberately non-fatal: a graph derivation failure must not fail an
-            # otherwise good index, and the read path can still fall back.
+            # Derive the dependency graph while the clone is still on disk and before
+            # embedding (which requires external LLM/embedding credentials).
             try:
                 await self._persist_dependency_graph(repo)
             except Exception as exc:
@@ -149,8 +131,48 @@ class IndexingService:
                     repo_id, exc,
                 )
 
+            # Build Graphify knowledge graph independently of embeddings while the checkout is on disk.
+            if settings.graphify_enabled:
+                try:
+                    await self._run_graphify_indexing(repo)
+                except Exception as exc:
+                    logger.warning(
+                        "Graphify indexing failed for %s; continuing without Graphify snapshot: %s",
+                        repo_id, exc,
+                    )
+
+            # Update status to embedding
+            repo.status = IndexingStatus.EMBEDDING
+            self._db.commit()
+            await self._publish_progress(repo_id, "embedding", "Generating embeddings...", 80)
+
+            # Generate embeddings and store; failures here preserve parsed files, chunks,
+            # dependencies, and Graphify data under status=PARTIAL rather than discarding them.
+            if chunks_data:
+                try:
+                    await self._embed_and_store(repo_id, chunks_data)
+                except Exception as emb_exc:
+                    logger.warning(
+                        "Embedding generation failed for %s; preserving files, dependencies, and Graphify data (status=partial): %s",
+                        repo_id, emb_exc,
+                    )
+                    repo.status = IndexingStatus.PARTIAL
+                    repo.indexing_error = f"Embeddings unavailable: {emb_exc}"
+                    repo.last_indexed_at = datetime.now(timezone.utc)
+                    self._db.commit()
+                    await self._publish_progress(
+                        repo_id,
+                        "partial",
+                        "Files & Graphify indexed; embeddings failed.",
+                        100,
+                        total_files,
+                        total_files,
+                    )
+                    return
+
             # Complete
             repo.status = IndexingStatus.COMPLETED
+            repo.indexing_error = None
             repo.last_indexed_at = datetime.now(timezone.utc)
             self._db.commit()
             await self._publish_progress(repo_id, "completed", "Indexing complete!", 100, total_files, total_files)
@@ -234,6 +256,13 @@ class IndexingService:
         await self._sync_graph_store(repo, files, rows)
 
         return len(rows)
+
+    async def _run_graphify_indexing(self, repo: Repository) -> None:
+        """Run Graphify extraction and persist its snapshot separately."""
+        from src.services.graphify_service import GraphifyService
+
+        service = GraphifyService(self._db)
+        await service.index_repository(repo)
 
     async def _sync_graph_store(self, repo, files, edge_rows) -> None:
         """Mirror the freshly derived graph into Neo4j. Never raises."""
@@ -406,7 +435,7 @@ class IndexingService:
         content: str
     ) -> List[Dict[str, Any]]:
         """Index files without parsers (JSON, MD) as raw content chunks."""
-        relative_path = str(file_path.relative_to(repo_path))
+        relative_path = file_path.relative_to(repo_path).as_posix()
         content_hash = hashlib.sha256(content.encode()).hexdigest()
         line_count = content.count('\n') + 1
 
@@ -554,7 +583,7 @@ class IndexingService:
             return await self._index_raw_file(repo, file_path, repo_path, content)
 
         # Create CodeFile record
-        relative_path = str(file_path.relative_to(repo_path))
+        relative_path = file_path.relative_to(repo_path).as_posix()
         content_hash = hashlib.sha256(content.encode()).hexdigest()
 
         db_file = CodeFile(

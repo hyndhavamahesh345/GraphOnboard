@@ -254,6 +254,26 @@ class Settings(BaseSettings):
     learning_cache_ttl_days: int = 7
     learning_prompt_version: str = "learning_v2_1"
 
+    # Graphify code intelligence integration
+    graphify_enabled: bool = True
+    graphify_bin: str = "graphify"
+    graphify_out_dir: str = "./data/graphify"
+    graphify_code_only: bool = True
+    graphify_timeout_seconds: int = 300
+
+    # Phase 2: Graph-aware RAG retrieval controls
+    chat_graph_retrieval_enabled: bool = True
+    chat_graph_max_hops: int = 2
+    chat_graph_max_nodes: int = 20
+    chat_graph_max_edges: int = 30
+    chat_graph_max_chars: int = 4500
+
+    # Phase 7: Authentication & multi-tenant security
+    auth_secret_key: Optional[str] = None
+    auth_access_token_expire_minutes: int = 15
+    auth_refresh_token_expire_days: int = 7
+    auth_cookie_secure: bool = False
+
     @field_validator(*_BLANK_MEANS_DEFAULT, mode="before")
     @classmethod
     def _blank_falls_back_to_default(cls, value, info: ValidationInfo):

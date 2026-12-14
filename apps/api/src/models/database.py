@@ -34,7 +34,37 @@ class IndexingStatus(str, enum.Enum):
     PARSING = "parsing"
     EMBEDDING = "embedding"
     COMPLETED = "completed"
+    PARTIAL = "partial"
     FAILED = "failed"
+
+
+class User(Base):
+    """Authenticated user account for multi-tenant repository isolation."""
+    __tablename__ = "users"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    email = Column(String(255), nullable=False, unique=True, index=True)
+    name = Column(String(255), nullable=True)
+    password_hash = Column(String(500), nullable=False)
+    is_active = Column(Integer, default=1)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    repositories = relationship("Repository", back_populates="owner")
+    refresh_tokens = relationship("RefreshToken", back_populates="user", cascade="all, delete-orphan")
+
+
+class RefreshToken(Base):
+    """Hashed, revocable refresh token for issuing short-lived access tokens."""
+    __tablename__ = "refresh_tokens"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    user = relationship("User", back_populates="refresh_tokens")
 
 
 class Repository(Base):
@@ -42,9 +72,10 @@ class Repository(Base):
     __tablename__ = "repositories"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    owner_id = Column(String(36), ForeignKey("users.id"), nullable=True, index=True)
 
-    # GitHub info
-    github_url = Column(String(500), nullable=False, unique=True)
+    # GitHub info (scoped per owner in multi-tenant mode)
+    github_url = Column(String(500), nullable=False)
     github_owner = Column(String(255), nullable=False)
     github_name = Column(String(255), nullable=False)
     default_branch = Column(String(100), default="main")
@@ -73,6 +104,7 @@ class Repository(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # Relationships
+    owner = relationship("User", back_populates="repositories")
     files = relationship("CodeFile", back_populates="repository", cascade="all, delete-orphan")
     chunks = relationship("CodeChunk", back_populates="repository", cascade="all, delete-orphan")
     chat_sessions = relationship("ChatSession", back_populates="repository", cascade="all, delete-orphan")
@@ -80,6 +112,15 @@ class Repository(Base):
     # behind, and a later re-import of the same repo would union old and new graphs.
     dependencies = relationship(
         "CodeDependency", back_populates="repository", cascade="all, delete-orphan"
+    )
+    graphify_snapshots = relationship(
+        "GraphifySnapshot", back_populates="repository", cascade="all, delete-orphan"
+    )
+    onboarding_paths = relationship(
+        "OnboardingPath", back_populates="repository", cascade="all, delete-orphan"
+    )
+    onboarding_progress = relationship(
+        "OnboardingProgress", back_populates="repository", cascade="all, delete-orphan"
     )
 
     __table_args__ = (
@@ -412,6 +453,162 @@ class GraphNodeInteraction(Base):
     __table_args__ = (
         Index("ix_graph_node_interactions_repo", "repository_id"),
         Index("ix_graph_node_interactions_repo_node", "repository_id", "node_id", unique=True),
+    )
+
+
+class GraphifySnapshot(Base):
+    """Persisted Graphify knowledge-graph snapshot keyed by repository ID and commit SHA."""
+    __tablename__ = "graphify_snapshots"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    commit_sha = Column(String(40), nullable=False, default="unknown")
+
+    status = Column(String(20), nullable=False, default="completed")
+    graphify_version = Column(String(50), nullable=True)
+    schema_version = Column(Integer, nullable=True)
+    directed = Column(Integer, default=0)
+
+    node_count = Column(Integer, default=0)
+    edge_count = Column(Integer, default=0)
+    extracted_edge_count = Column(Integer, default=0)
+    inferred_edge_count = Column(Integer, default=0)
+    community_count = Column(Integer, default=0)
+    god_node_count = Column(Integer, default=0)
+
+    artifact_dir = Column(String(1000), nullable=True)
+    graph_json_path = Column(String(1000), nullable=True)
+
+    god_nodes = Column(JSON, default=list)
+    communities = Column(JSON, default=dict)
+    surprises = Column(JSON, default=list)
+    error_message = Column(Text, nullable=True)
+
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    repository = relationship("Repository", back_populates="graphify_snapshots")
+    nodes = relationship("GraphifyNode", back_populates="snapshot", cascade="all, delete-orphan")
+    edges = relationship("GraphifyEdge", back_populates="snapshot", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("ix_graphify_snapshots_repo", "repository_id"),
+        UniqueConstraint("repository_id", "commit_sha", name="uq_graphify_snapshot_repo_commit"),
+    )
+
+
+class GraphifyNode(Base):
+    """Node extracted from Graphify graph.json."""
+    __tablename__ = "graphify_nodes"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    snapshot_id = Column(String(36), ForeignKey("graphify_snapshots.id"), nullable=False)
+    repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    commit_sha = Column(String(40), nullable=False, default="unknown")
+
+    node_id = Column(String(500), nullable=False)
+    label = Column(String(500), nullable=False)
+    norm_label = Column(String(500), nullable=True)
+    file_type = Column(String(50), nullable=True)
+    node_type = Column(String(50), nullable=True)
+    source_file = Column(String(1000), nullable=True)
+    source_location = Column(String(100), nullable=True)
+    community_id = Column(Integer, nullable=True)
+
+    is_callable = Column(Integer, default=0)
+    is_external = Column(Integer, default=0)
+    is_god_node = Column(Integer, default=0)
+    degree = Column(Integer, default=0)
+    origin = Column(String(50), nullable=True)
+    metadata_json = Column(JSON, default=dict)
+
+    snapshot = relationship("GraphifySnapshot", back_populates="nodes")
+
+    __table_args__ = (
+        Index("ix_graphify_nodes_snapshot", "snapshot_id"),
+        Index("ix_graphify_nodes_repo_commit", "repository_id", "commit_sha"),
+        Index("ix_graphify_nodes_source_file", "snapshot_id", "source_file"),
+    )
+
+
+class GraphifyEdge(Base):
+    """Edge extracted from Graphify graph.json, preserving EXTRACTED vs INFERRED confidence."""
+    __tablename__ = "graphify_edges"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    snapshot_id = Column(String(36), ForeignKey("graphify_snapshots.id"), nullable=False)
+    repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    commit_sha = Column(String(40), nullable=False, default="unknown")
+
+    source_node_id = Column(String(500), nullable=False)
+    target_node_id = Column(String(500), nullable=False)
+    relation = Column(String(100), nullable=False)
+    confidence = Column(String(30), nullable=False, default="EXTRACTED")
+    confidence_score = Column(Float, default=1.0)
+    weight = Column(Float, default=1.0)
+    context = Column(String(100), nullable=True)
+    source_file = Column(String(1000), nullable=True)
+    source_location = Column(String(100), nullable=True)
+    origin = Column(String(50), nullable=True)
+
+    snapshot = relationship("GraphifySnapshot", back_populates="edges")
+
+    __table_args__ = (
+        Index("ix_graphify_edges_snapshot", "snapshot_id"),
+        Index("ix_graphify_edges_repo_commit", "repository_id", "commit_sha"),
+        Index("ix_graphify_edges_confidence", "snapshot_id", "confidence"),
+    )
+
+
+class OnboardingPath(Base):
+    """Generated onboarding overview, 8 modules, lessons, and quizzes keyed by (repo, commit_sha)."""
+    __tablename__ = "onboarding_paths"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    commit_sha = Column(String(40), nullable=False, default="working_tree")
+    snapshot_id = Column(String(36), nullable=True)
+
+    overview_json = Column(JSON, default=dict)
+    modules_json = Column(JSON, default=list)
+    lessons_json = Column(JSON, default=dict)
+    quizzes_json = Column(JSON, default=dict)
+    graph_backed = Column(Integer, default=1)
+
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    repository = relationship("Repository", back_populates="onboarding_paths")
+
+    __table_args__ = (
+        Index("ix_onboarding_paths_repo", "repository_id"),
+        UniqueConstraint("repository_id", "commit_sha", name="uq_onboarding_path_repo_commit"),
+    )
+
+
+class OnboardingProgress(Base):
+    """Persisted onboarding module, quiz, and challenge progress per (repo, commit_sha, user_id)."""
+    __tablename__ = "onboarding_progress"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    repository_id = Column(String(36), ForeignKey("repositories.id"), nullable=False)
+    commit_sha = Column(String(40), nullable=False, default="working_tree")
+    user_id = Column(String(100), nullable=False, default="default")
+
+    completed_modules = Column(JSON, default=list)
+    quiz_scores = Column(JSON, default=dict)
+    completed_challenges = Column(JSON, default=list)
+
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    repository = relationship("Repository", back_populates="onboarding_progress")
+
+    __table_args__ = (
+        Index("ix_onboarding_progress_repo", "repository_id"),
+        UniqueConstraint(
+            "repository_id", "commit_sha", "user_id",
+            name="uq_onboarding_progress_repo_commit_user",
+        ),
     )
 
 

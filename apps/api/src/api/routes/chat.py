@@ -9,23 +9,24 @@ import json
 import logging
 import time
 from threading import Lock
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from src.config import settings
-from src.core.demo_mode import assert_demo_repo_access
+from src.core.auth import get_current_user_or_demo, require_repo_access
 from src.core.rag.pipeline import RAGPipeline
 from src.core.rate_limit import enforce_demo_soft_limit
+from src.services.graph_retrieval_service import GraphRetrievalService
 from src.dependencies import (
     get_chat_cache,
     get_db,
     get_llm_service,
     get_vector_store,
 )
-from src.models.database import ChatMessage, ChatSession, Repository
+from src.models.database import ChatMessage, ChatSession, User
 from src.models.schemas import (
     ChatMessageCreate,
     ChatMessageResponse,
@@ -76,13 +77,10 @@ def _build_history(messages: List[ChatMessage]) -> List[Dict[str, str]]:
 async def create_session(
     data: ChatSessionCreate,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
     """Create a new chat session for a repository."""
-    assert_demo_repo_access(db, data.repo_id)
-
-    repo = db.query(Repository).filter(Repository.id == data.repo_id).first()
-    if not repo:
-        raise HTTPException(status_code=404, detail="Repository not found")
+    require_repo_access(db, data.repo_id, current_user)
 
     session = ChatSession(repository_id=data.repo_id)
     db.add(session)
@@ -103,13 +101,14 @@ async def create_session(
 async def get_session(
     session_id: str,
     db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
     """Get chat session with all messages."""
     session = db.query(ChatSession).filter(ChatSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    assert_demo_repo_access(db, session.repository_id)
+    require_repo_access(db, session.repository_id, current_user)
 
     ordered_messages = (
         db.query(ChatMessage)
@@ -149,13 +148,14 @@ async def send_message(
     llm_service=Depends(get_llm_service),
     vector_store=Depends(get_vector_store),
     chat_cache=Depends(get_chat_cache),
+    current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
     """Send message and get streaming response."""
     session = db.query(ChatSession).filter(ChatSession.id == session_id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    assert_demo_repo_access(db, session.repository_id)
+    require_repo_access(db, session.repository_id, current_user)
     await enforce_demo_soft_limit(request, "chat")
 
     # Build history from persisted messages using explicit ordering.
@@ -183,6 +183,7 @@ async def send_message(
         llm_service=llm_service,
         repo_id=session.repository_id,
         chat_cache=chat_cache,
+        graph_retriever=GraphRetrievalService(db),
     )
 
     async def generate_stream():
@@ -243,6 +244,12 @@ async def send_message(
                         "retrieval_time_ms": round(context.diagnostics.retrieval_time_ms, 2),
                         "rerank_time_ms": round(context.diagnostics.rerank_time_ms, 2),
                         "router_time_ms": round(retrieve_elapsed_ms, 2),
+                        "graph_available": context.diagnostics.graph_available,
+                        "graph_nodes": context.diagnostics.graph_nodes_count,
+                        "graph_edges": context.diagnostics.graph_edges_count,
+                        "graph_extracted_edges": context.diagnostics.graph_extracted_edges,
+                        "graph_inferred_edges": context.diagnostics.graph_inferred_edges,
+                        "graph_time_ms": round(context.diagnostics.graph_time_ms, 2),
                     },
                     "context_files": message.context_files or [],
                     "mode": message.mode or "auto",
@@ -255,9 +262,11 @@ async def send_message(
                             "intent": context.intent,
                             "profile": context.profile,
                             "grounding": context.diagnostics.grounding,
+                            "graph_available": context.diagnostics.graph_available,
                             "latency_ms": {
                                 "retrieval": round(context.diagnostics.retrieval_time_ms, 2),
                                 "rerank": round(context.diagnostics.rerank_time_ms, 2),
+                                "graph": round(context.diagnostics.graph_time_ms, 2),
                             },
                         },
                     }

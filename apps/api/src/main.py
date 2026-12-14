@@ -6,12 +6,12 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from src.api.routes import chat, learning, platform, repos, search
+from src.api.routes import auth, chat, graphify, learning, onboarding, platform, repos, search
 from src.config import settings
 from src.dependencies import (
     get_chat_cache,
@@ -146,7 +146,10 @@ app.add_middleware(
 )
 
 # Include routers
+app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(repos.router, prefix="/api/repos", tags=["repositories"])
+app.include_router(graphify.router, prefix="/api/repos", tags=["graphify"])
+app.include_router(onboarding.router, prefix="/api/repos", tags=["onboarding"])
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(search.router, prefix="/api/search", tags=["search"])
 app.include_router(learning.router, prefix="/api/learning", tags=["learning"])
@@ -157,8 +160,20 @@ app.include_router(platform.router, prefix="/api/platform", tags=["platform"])
 from strawberry.fastapi import GraphQLRouter  # noqa: E402
 
 from src.api.graphql.schema import schema as graphql_schema  # noqa: E402
+from src.core.auth import get_optional_current_user  # noqa: E402
+from src.dependencies import get_db  # noqa: E402
 
-app.include_router(GraphQLRouter(graphql_schema), prefix="/graphql", tags=["graphql"])
+
+async def get_graphql_context(request: Request, db=Depends(get_db)):
+    user = get_optional_current_user(request, db)
+    return {"request": request, "user": user}
+
+
+app.include_router(
+    GraphQLRouter(graphql_schema, context_getter=get_graphql_context),
+    prefix="/graphql",
+    tags=["graphql"],
+)
 
 
 # Readiness must never depend on third-party availability or SDK retry policy.

@@ -4,12 +4,14 @@ Search endpoints for semantic code search.
 
 import time
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from src.core.demo_mode import assert_demo_repo_access
+from src.core.auth import get_current_user_or_demo, require_repo_access
 from src.dependencies import get_db, get_vector_store
-from src.models.database import Repository
+from src.models.database import User
 from src.models.schemas import ChunkType, SearchQuery, SearchResponse, SearchResult
 
 router = APIRouter()
@@ -20,15 +22,13 @@ async def search_code(
     query: SearchQuery,
     db: Session = Depends(get_db),
     vector_store = Depends(get_vector_store),
+    current_user: Optional[User] = Depends(get_current_user_or_demo),
 ):
     """Search code in a repository."""
     start_time = time.time()
 
-    # Verify repository exists
-    repo = db.query(Repository).filter(Repository.id == query.repo_id).first()
-    if not repo:
-        raise HTTPException(status_code=404, detail="Repository not found")
-    assert_demo_repo_access(db, query.repo_id)
+    # Verify repository exists and caller is authorized
+    require_repo_access(db, query.repo_id, current_user)
 
     # Get query embedding
     embedding_service = vector_store._embedding_service
