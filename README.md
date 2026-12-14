@@ -52,6 +52,26 @@ DevOnboard extends the open-source [CodebaseQA](https://github.com/ShreeBohara/c
 
 ## Architecture Overview
 
+![DevOnboard architecture diagram](./docs/devonboard_arch.svg)
+
+```mermaid
+flowchart LR
+  Web["Next.js 16 Frontend<br/>(React Flow Graphify UI, Onboarding, Chat)"] --> API["FastAPI + Auth Middleware<br/>(JWT, Refresh Cookies, Tenant Isolation)"]
+  API --> Index["Indexing Pipeline"]
+  Index --> TS["Tree-sitter Parser<br/>(Files & Chunks)"]
+  Index --> GF["Graphify CLI<br/>(Nodes, Edges, Communities, God Nodes)"]
+  Index --> VS["ChromaDB Vector Store<br/>(Embeddings, optional/partial-safe)"]
+  API --> RAG["Graph-Aware RAG<br/>(Hybrid Search + GraphRetrievalService)"]
+  API --> Onb["Onboarding Engine<br/>(8 Modules, Quizzes, Progress)"]
+  GF --> DB[("SQLite / PostgreSQL<br/>(Commit-Keyed Snapshots)")]
+  TS --> DB
+  Onb --> DB
+  RAG --> VS
+  RAG --> DB
+```
+
+![CodebaseQA / DevOnboard architecture diagram](./docs/arch_final.png)
+
 | Layer | Technology | Location |
 |-------|------------|----------|
 | **Frontend** | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, React Flow (`@xyflow/react`), Zustand | `apps/web/` |

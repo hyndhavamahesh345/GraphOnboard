@@ -3,8 +3,8 @@ import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CodebaseQA - AI-Powered Codebase Understanding",
-  description: "Understand any codebase in minutes with AI-powered Q&A",
+  title: "DevOnboard - Graphify-Powered AI Codebase Onboarding Assistant",
+  description: "Understand, navigate, and onboard onto any codebase with Graphify code intelligence and graph-aware AI",
 };
 
 export default function RootLayout({

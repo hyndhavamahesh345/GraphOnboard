@@ -333,7 +333,7 @@ export function RepoList({ initialRepos, platformConfig }: RepoListProps) {
             <p className="text-indigo-200/80">{platformConfig?.demo_repo_full_name || 'Featured repository'} is pre-indexed for speed and quality.</p>
           </div>
           <a
-            href="https://github.com/ShreeBohara/codebaseqa#live-demo-mode"
+            href="https://github.com/hyndhavamahesh345/codebaseqa#quick-start"
             target="_blank"
             rel="noreferrer"
             className="text-indigo-300 hover:text-indigo-100 underline underline-offset-2"

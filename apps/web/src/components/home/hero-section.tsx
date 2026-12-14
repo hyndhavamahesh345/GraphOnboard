@@ -2,7 +2,7 @@
 
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { ArrowRight, Github, Globe, Sparkles, Network } from 'lucide-react';
+import { ArrowRight, Github, Sparkles, Network } from 'lucide-react';
 import { useState, useEffect } from 'react';
 
 const ROLES = [
@@ -17,7 +17,6 @@ const TYPE_SPEED_MS = 85;
 const DELETE_SPEED_MS = 55;
 const HOLD_TYPED_MS = 1200;
 const HOLD_EMPTY_MS = 200;
-const PORTFOLIO_URL = 'https://shreebohara.com/';
 
 export function HeroSection() {
     const [roleIndex, setRoleIndex] = useState(0);
@@ -81,10 +80,10 @@ export function HeroSection() {
                     </h1>
 
                     <p className="text-zinc-400 text-lg md:text-xl mb-10 max-w-2xl mx-auto leading-relaxed">
-                        Stop searching blindly. <span className="text-white font-medium">Chat with your codebase</span> to get
-                        instant answers, then generate <span className="text-white font-medium">dependency graphs</span>,
-                        personalized <span className="text-white font-medium">learning paths</span>, and
-                        interactive <span className="text-white font-medium">challenges</span>.
+                        Stop searching blindly. <span className="text-white font-medium">Explore Graphify code graphs</span>,
+                        follow <span className="text-white font-medium">8-module onboarding paths</span>,
+                        and <span className="text-white font-medium">chat with graph-aware AI</span> backed by
+                        real source citations and quizzes.
                     </p>
 
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -96,22 +95,13 @@ export function HeroSection() {
                             <ArrowRight size={18} className="group-hover:translate-x-0.5 transition-transform" />
                         </Link>
                         <a
-                            href="https://github.com/ShreeBohara/codebaseqa"
+                            href="https://github.com/hyndhavamahesh345/codebaseqa"
                             target="_blank"
                             rel="noopener noreferrer"
                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-white px-8 py-4 rounded-2xl font-medium transition-all md:text-lg"
                         >
                             <Github size={20} />
                             View on GitHub
-                        </a>
-                        <a
-                            href={PORTFOLIO_URL}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-white px-8 py-4 rounded-2xl font-medium transition-all md:text-lg"
-                        >
-                            <Globe size={20} />
-                            Portfolio
                         </a>
                     </div>
 

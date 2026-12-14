@@ -1,11 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { Github, Globe, Linkedin } from 'lucide-react';
+import { Github } from 'lucide-react';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { cn } from '@/lib/utils';
-
-const PORTFOLIO_URL = 'https://shreebohara.com/';
 
 interface SiteFooterProps {
     className?: string;
@@ -26,7 +24,7 @@ export function SiteFooter({ className }: SiteFooterProps) {
 
                         <div className="flex flex-wrap items-center gap-3 md:justify-end">
                             <Link
-                                href="https://github.com/ShreeBohara"
+                                href="https://github.com/hyndhavamahesh345/codebaseqa"
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-zinc-300 hover:bg-white/10 hover:text-white transition-colors"
@@ -34,35 +32,6 @@ export function SiteFooter({ className }: SiteFooterProps) {
                                 <Github size={15} />
                                 GitHub
                             </Link>
-                            <Link
-                                href={PORTFOLIO_URL}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-zinc-300 hover:bg-white/10 hover:text-white transition-colors"
-                            >
-                                <Globe size={15} />
-                                Portfolio
-                            </Link>
-                            <Link
-                                href="https://linkedin.com/in/ShreeBohara"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-zinc-300 hover:bg-white/10 hover:text-white transition-colors"
-                            >
-                                <Linkedin size={15} />
-                                LinkedIn
-                            </Link>
-                            <span className="text-sm text-zinc-500">
-                                Built by{' '}
-                                <Link
-                                    href={PORTFOLIO_URL}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-indigo-400 hover:text-indigo-300 transition-colors font-medium"
-                                >
-                                    Shree Bohara
-                                </Link>
-                            </span>
                         </div>
                     </div>
                 </div>

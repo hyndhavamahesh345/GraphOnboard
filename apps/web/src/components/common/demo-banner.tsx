@@ -38,7 +38,7 @@ export function DemoBanner({ platformConfig, className }: DemoBannerProps) {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <span>{config.demo_banner_text}</span>
           <a
-            href="https://github.com/ShreeBohara/codebaseqa#live-demo-mode"
+            href="https://github.com/hyndhavamahesh345/codebaseqa#quick-start"
             target="_blank"
             rel="noreferrer"
             className="text-indigo-300 hover:text-indigo-100 underline underline-offset-2"

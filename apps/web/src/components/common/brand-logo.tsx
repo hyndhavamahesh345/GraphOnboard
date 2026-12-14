@@ -36,7 +36,7 @@ export function BrandLogo({ className, labelClassName, size = 'md' }: BrandLogoP
             isSmall ? 'text-[9px]' : 'text-[10px]'
           )}
         >
-          CQ
+          DO
         </span>
       </div>
       <span
@@ -46,7 +46,7 @@ export function BrandLogo({ className, labelClassName, size = 'md' }: BrandLogoP
           labelClassName
         )}
       >
-        CodebaseQA
+        DevOnboard
       </span>
     </div>
   );

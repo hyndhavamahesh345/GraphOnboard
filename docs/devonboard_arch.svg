@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="960" viewBox="0 0 1600 960">
+<defs>
+  <style>
+    .title { font: 700 32px "Segoe UI", Arial, sans-serif; fill: #f4f4f5; }
+    .sub { font: 400 17px "Segoe UI", Arial, sans-serif; fill: #a1a1aa; }
+    .sec { font: 700 14px "Segoe UI", Arial, sans-serif; letter-spacing: 0.08em; }
+    .ctitle { font: 700 19px "Segoe UI", Arial, sans-serif; fill: #f4f4f5; }
+    .cbody { font: 400 14px "Segoe UI", Arial, sans-serif; fill: #a1a1aa; }
+    .badge { font: 700 12px "Segoe UI", Arial, sans-serif; }
+  </style>
+  <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M 0 1 L 10 5 L 0 9 z" fill="#71717a"/>
+  </marker>
+</defs>
+<rect width="1600" height="960" fill="#09090b"/>
+<text x="56" y="54" class="title">DevOnboard — Graphify-Powered AI Codebase Onboarding Architecture</text>
+<text x="56" y="84" class="sub">Multi-tenant FastAPI + Next.js 16 platform with commit-keyed Graphify graphs, Graph-Aware RAG, and 8-module onboarding</text>
+<rect x="56" y="118" width="1488" height="146" rx="18" fill="#101016" stroke="#27272a" stroke-width="2"/>
+<text x="76" y="144" class="sec" style="fill:#818cf8">1. FRONTEND (NEXT.JS 16 + REACT 19 + TAILWIND + ZUSTAND)</text>
+<rect x="76" y="162" width="464" height="84" rx="14" fill="#18181b" stroke="#34d399" stroke-width="2"/>
+<text x="94" y="194" class="ctitle">React Flow Graphify Explorer</text>
+<rect x="490" y="174" width="36" height="24" rx="8" fill="#09090b" stroke="#34d399" stroke-width="1"/>
+<text x="500" y="190" class="badge" style="fill:#34d399">UI</text>
+<text x="94" y="220" class="cbody">Nodes, God Nodes, Community Filter, Edge Confidence</text>
+<rect x="568" y="162" width="464" height="84" rx="14" fill="#18181b" stroke="#c084fc" stroke-width="2"/>
+<text x="586" y="194" class="ctitle">8-Module Onboarding &amp; Quizzes</text>
+<rect x="958" y="174" width="60" height="24" rx="8" fill="#09090b" stroke="#c084fc" stroke-width="1"/>
+<text x="968" y="190" class="badge" style="fill:#c084fc">LEARN</text>
+<text x="586" y="220" class="cbody">Overview, 8 Lessons, Exercises, Backend Quiz Scoring</text>
+<rect x="1060" y="162" width="464" height="84" rx="14" fill="#18181b" stroke="#38bdf8" stroke-width="2"/>
+<text x="1078" y="194" class="ctitle">Graph-Aware AI Chat &amp; Partial UX</text>
+<rect x="1458" y="174" width="52" height="24" rx="8" fill="#09090b" stroke="#38bdf8" stroke-width="1"/>
+<text x="1468" y="190" class="badge" style="fill:#38bdf8">CHAT</text>
+<text x="1078" y="220" class="cbody">SSE Streaming, Citations vs Graph Evidence, Partial Banner</text>
+<rect x="56" y="296" width="1488" height="126" rx="18" fill="#101016" stroke="#27272a" stroke-width="2"/>
+<text x="76" y="322" class="sec" style="fill:#fbbf24">2. API GATEWAY &amp; SECURITY (FASTAPI + STRAWBERRY GRAPHQL)</text>
+<rect x="76" y="338" width="704" height="68" rx="14" fill="#18181b" stroke="#fbbf24" stroke-width="2"/>
+<text x="94" y="370" class="ctitle">JWT + Rotating Refresh Cookie Auth</text>
+<text x="94" y="396" class="cbody">HttpOnly, SameSite=lax, Environment-Aware Secure Flag, CSRF</text>
+<rect x="816" y="338" width="708" height="68" rx="14" fill="#18181b" stroke="#fbbf24" stroke-width="2"/>
+<text x="834" y="370" class="ctitle">Tenant Isolation &amp; Lazy AI Resolution</text>
+<text x="834" y="396" class="cbody">require_repo_access() before AI init, Encrypted GitHub Tokens</text>
+<line x1="800" y1="264" x2="800" y2="296" stroke="#71717a" stroke-width="2.5" marker-end="url(#arr)"/>
+<rect x="56" y="456" width="724" height="304" rx="18" fill="#101016" stroke="#27272a" stroke-width="2"/>
+<text x="76" y="482" class="sec" style="fill:#34d399">3A. INDEPENDENT INDEXING PIPELINE</text>
+<rect x="76" y="500" width="684" height="82" rx="14" fill="#18181b" stroke="#38bdf8" stroke-width="2"/>
+<text x="94" y="532" class="ctitle">GitHub RepoManager (Tenant-Scoped)</text>
+<text x="94" y="558" class="cbody">Validated GitHub URLs, Shallow Clone, Windows-Safe Cleanup</text>
+<rect x="76" y="600" width="214" height="140" rx="14" fill="#18181b" stroke="#818cf8" stroke-width="2"/>
+<text x="94" y="632" class="ctitle">Tree-sitter</text>
+<text x="94" y="658" class="cbody">AST File &amp;</text>
+<text x="94" y="680" class="cbody">Chunk Parsing</text>
+<text x="94" y="702" class="cbody">Dependencies</text>
+<rect x="310" y="600" width="224" height="140" rx="14" fill="#18181b" stroke="#34d399" stroke-width="2"/>
+<text x="328" y="632" class="ctitle">Graphify CLI</text>
+<rect x="468" y="612" width="52" height="24" rx="8" fill="#09090b" stroke="#34d399" stroke-width="1"/>
+<text x="478" y="628" class="badge" style="fill:#34d399">CORE</text>
+<text x="328" y="658" class="cbody">Nodes, Edges,</text>
+<text x="328" y="680" class="cbody">Communities,</text>
+<text x="328" y="702" class="cbody">God Nodes</text>
+<rect x="554" y="600" width="206" height="140" rx="14" fill="#18181b" stroke="#fbbf24" stroke-width="2"/>
+<text x="572" y="632" class="ctitle">Embeddings</text>
+<text x="572" y="658" class="cbody">Chroma Vectors</text>
+<text x="572" y="680" class="cbody">(Optional /</text>
+<text x="572" y="702" class="cbody">Partial-Safe)</text>
+<rect x="820" y="456" width="724" height="304" rx="18" fill="#101016" stroke="#27272a" stroke-width="2"/>
+<text x="840" y="482" class="sec" style="fill:#c084fc">3B. GRAPH INTELLIGENCE &amp; ONBOARDING</text>
+<rect x="840" y="500" width="684" height="114" rx="14" fill="#18181b" stroke="#c084fc" stroke-width="2"/>
+<text x="858" y="532" class="ctitle">GraphRetrievalService + RAGPipeline</text>
+<rect x="1466" y="512" width="44" height="24" rx="8" fill="#09090b" stroke="#c084fc" stroke-width="1"/>
+<text x="1476" y="528" class="badge" style="fill:#c084fc">RAG</text>
+<text x="858" y="558" class="cbody">Hybrid Search + Bounded BFS + God-Node Fallback</text>
+<text x="858" y="580" class="cbody">Preserves EXTRACTED / INFERRED / AMBIGUOUS Classifications</text>
+<rect x="840" y="632" width="684" height="108" rx="14" fill="#18181b" stroke="#34d399" stroke-width="2"/>
+<text x="858" y="664" class="ctitle">OnboardingService (8 Modules + Quizzes)</text>
+<rect x="1450" y="644" width="60" height="24" rx="8" fill="#09090b" stroke="#34d399" stroke-width="1"/>
+<text x="1460" y="660" class="badge" style="fill:#34d399">LEARN</text>
+<text x="858" y="690" class="cbody">Commit-SHA Isolated Curriculum, File Refs &amp; Graph Evidence</text>
+<text x="858" y="712" class="cbody">Independent Quiz Evaluation &amp; Per-User Progress</text>
+<line x1="418" y1="422" x2="418" y2="456" stroke="#71717a" stroke-width="2.5" marker-end="url(#arr)"/>
+<line x1="1182" y1="422" x2="1182" y2="456" stroke="#71717a" stroke-width="2.5" marker-end="url(#arr)"/>
+<rect x="56" y="794" width="1488" height="134" rx="18" fill="#101016" stroke="#27272a" stroke-width="2"/>
+<text x="76" y="820" class="sec" style="fill:#38bdf8">4. PERSISTENCE &amp; OPTIONAL INFRASTRUCTURE</text>
+<rect x="76" y="836" width="470" height="76" rx="14" fill="#18181b" stroke="#38bdf8" stroke-width="2"/>
+<text x="94" y="868" class="ctitle">SQLite / PostgreSQL</text>
+<text x="94" y="894" class="cbody">Users, Repos, Graphify Snapshots, Onboarding</text>
+<rect x="574" y="836" width="464" height="76" rx="14" fill="#18181b" stroke="#fbbf24" stroke-width="2"/>
+<text x="592" y="868" class="ctitle">ChromaDB Vector Store</text>
+<text x="592" y="894" class="cbody">Tenant-Isolated Code Chunk Embeddings</text>
+<rect x="1066" y="836" width="458" height="76" rx="14" fill="#18181b" stroke="#818cf8" stroke-width="2"/>
+<text x="1084" y="868" class="ctitle">Optional Redis &amp; Neo4j</text>
+<text x="1084" y="894" class="cbody">Multi-Worker Rate Limits, Cache, Graph Projection</text>
+<line x1="310" y1="760" x2="310" y2="794" stroke="#71717a" stroke-width="2.5" marker-end="url(#arr)"/>
+<line x1="656" y1="760" x2="806" y2="794" stroke="#71717a" stroke-width="2.5" marker-end="url(#arr)"/>
+<line x1="1182" y1="760" x2="1182" y2="794" stroke="#71717a" stroke-width="2.5" marker-end="url(#arr)"/>
+</svg>

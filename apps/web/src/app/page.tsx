@@ -1,14 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { Github, Globe } from 'lucide-react';
+import { Github } from 'lucide-react';
 import { HeroSection } from '@/components/home/hero-section';
 import { BentoGrid } from '@/components/home/bento-grid';
 import { DemoBanner } from '@/components/common/demo-banner';
 import { BrandLogo } from '@/components/common/brand-logo';
 import { SiteFooter } from '@/components/common/site-footer';
-
-const PORTFOLIO_URL = 'https://shreebohara.com/';
 
 export default function Home() {
   return (
@@ -20,16 +18,7 @@ export default function Home() {
             <BrandLogo />
             <div className="flex items-center gap-6">
               <Link
-                href={PORTFOLIO_URL}
-                className="text-zinc-400 hover:text-white transition-colors hidden sm:inline-flex"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Portfolio website"
-              >
-                <Globe size={18} />
-              </Link>
-              <Link
-                href="https://github.com/ShreeBohara/codebaseqa"
+                href="https://github.com/hyndhavamahesh345/codebaseqa"
                 className="text-zinc-400 hover:text-white transition-colors hidden sm:inline-flex"
                 target="_blank"
                 rel="noopener noreferrer"
