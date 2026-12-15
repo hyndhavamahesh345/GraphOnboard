@@ -152,13 +152,13 @@ export function BentoGrid() {
                         <div className="mb-5 flex flex-wrap items-center gap-2 text-xs">
                             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
                                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 animate-pulse" />
-                                Live analysis
+                                Graphify CLI
                             </span>
                             <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-zinc-300">
-                                Monorepo mode
+                                Commit-keyed
                             </span>
                             <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-zinc-300">
-                                9 language parsers
+                                EXTRACTED vs INFERRED
                             </span>
                         </div>
 
@@ -167,7 +167,7 @@ export function BentoGrid() {
                         </div>
 
                         <div className="mb-2 flex items-start justify-between gap-4">
-                            <h3 className="text-2xl font-semibold text-white">Interactive Dependency Graph</h3>
+                            <h3 className="text-2xl font-semibold text-white">Graphify Code Intelligence</h3>
                             <span className="hidden md:inline-flex items-center gap-1 rounded-lg border border-indigo-400/30 bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-200">
                                 Inspect map
                                 <ArrowUpRight size={14} />
@@ -175,11 +175,11 @@ export function BentoGrid() {
                         </div>
 
                         <p className="text-zinc-300 max-w-xl leading-relaxed">
-                            Don&apos;t just read code, map the system. Explore ownership boundaries, API traffic, and data flow with contextual nodes that mirror your real architecture.
+                            Don&apos;t just read code, map the system. Explore communities, god nodes, and symbol relationships with confidence-classified edges.
                         </p>
 
                         <div className="mt-4 flex flex-wrap gap-2">
-                            {['Service Boundaries', 'Hotspot Discovery', 'Schema Relationships'].map((item) => (
+                            {['God Nodes', 'Communities', 'Edge Confidence'].map((item) => (
                                 <span key={item} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-zinc-300">
                                     {item}
                                 </span>
@@ -299,13 +299,13 @@ export function BentoGrid() {
                             <GraduationCap className="text-purple-400" size={20} />
                         </div>
                         <span className="text-xs font-medium px-2 py-1 rounded-full bg-white/5 border border-white/5 text-zinc-400">
-                            {ROLE_PATHS.length} Roles
+                            8 Modules
                         </span>
                     </div>
 
-                    <h3 className="text-xl font-semibold text-white mb-2">Personalized Syllabi</h3>
+                    <h3 className="text-xl font-semibold text-white mb-2">Structured Onboarding</h3>
                     <p className="text-sm text-zinc-300 mb-4 leading-relaxed">
-                        AI-generated role tracks that adapt to your pace, architecture scope, and code ownership.
+                        Repo-specific 8-module learning paths with file references, graph evidence, and backend-scored quizzes.
                     </p>
 
                     <div className="rounded-2xl border border-white/10 bg-zinc-950/50 p-3 mb-4">

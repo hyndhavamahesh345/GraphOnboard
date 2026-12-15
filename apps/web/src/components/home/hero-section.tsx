@@ -124,9 +124,9 @@ export function HeroSection() {
                         <div className="text-center">
                             <div className="flex items-center justify-center gap-2 text-emerald-400 mb-1">
                                 <Sparkles size={20} />
-                                <span className="font-bold text-xl">BYOK</span>
+                                <span className="font-bold text-xl">Graphify</span>
                             </div>
-                            <div className="text-sm text-zinc-500">Your API Keys</div>
+                            <div className="text-sm text-zinc-500">Code Intelligence</div>
                         </div>
                     </div>
                 </motion.div>

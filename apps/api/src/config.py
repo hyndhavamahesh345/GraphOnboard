@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     """
 
     # Application
-    app_name: str = "CodebaseQA"
+    app_name: str = "GraphOnboard"
     debug: bool = False
 
     # API Server

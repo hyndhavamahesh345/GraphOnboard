@@ -3,7 +3,7 @@ import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DevOnboard - Graphify-Powered AI Codebase Onboarding Assistant",
+  title: "GraphOnboard - Graphify-Powered AI Codebase Onboarding Assistant",
   description: "Understand, navigate, and onboard onto any codebase with Graphify code intelligence and graph-aware AI",
 };
 

@@ -1,8 +1,8 @@
-# DevOnboard — Graphify-Powered AI Codebase Onboarding Assistant
+# GraphOnboard — Graphify-Powered AI Codebase Onboarding Assistant
 
 **Understand, navigate, and onboard onto unfamiliar codebases using structural code graphs and graph-aware AI.**
 
-DevOnboard extends the open-source [CodebaseQA](https://github.com/ShreeBohara/codebaseqa) project with **Graphify** as the core code intelligence layer, **graph-aware RAG**, an **8-module AI onboarding curriculum**, **multi-tenant authentication**, and **resilient partial indexing**.
+GraphOnboard extends the open-source [CodebaseQA](https://github.com/ShreeBohara/codebaseqa) project with **Graphify** as the core code intelligence layer, **graph-aware RAG**, an **8-module AI onboarding curriculum**, **multi-tenant authentication**, and **resilient partial indexing**.
 
 ---
 
@@ -52,7 +52,7 @@ DevOnboard extends the open-source [CodebaseQA](https://github.com/ShreeBohara/c
 
 ## Architecture Overview
 
-![DevOnboard architecture diagram](./docs/devonboard_arch.svg)
+![GraphOnboard architecture diagram](./docs/devonboard_arch.svg)
 
 ```mermaid
 flowchart LR
@@ -70,7 +70,7 @@ flowchart LR
   RAG --> DB
 ```
 
-![CodebaseQA / DevOnboard architecture diagram](./docs/arch_final.png)
+![CodebaseQA / GraphOnboard architecture diagram](./docs/arch_final.png)
 
 | Layer | Technology | Location |
 |-------|------------|----------|
@@ -174,6 +174,6 @@ pnpm build
 
 ## Attribution & License
 
-DevOnboard is extended from **CodebaseQA** by **Shree Bohara** ([GitHub](https://github.com/ShreeBohara) • [LinkedIn](https://linkedin.com/in/ShreeBohara)).
+GraphOnboard is extended from **CodebaseQA** by **Shree Bohara** ([GitHub](https://github.com/ShreeBohara) • [LinkedIn](https://linkedin.com/in/ShreeBohara)).
 
 Licensed under the **MIT License** — see [`LICENSE`](./LICENSE) for the full copyright and permission notice (`Copyright (c) 2026 Shree Bohara`).

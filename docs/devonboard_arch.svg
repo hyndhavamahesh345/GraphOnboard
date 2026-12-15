@@ -13,7 +13,7 @@
   </marker>
 </defs>
 <rect width="1600" height="960" fill="#09090b"/>
-<text x="56" y="54" class="title">DevOnboard — Graphify-Powered AI Codebase Onboarding Architecture</text>
+<text x="56" y="54" class="title">GraphOnboard — Graphify-Powered AI Codebase Onboarding Architecture</text>
 <text x="56" y="84" class="sub">Multi-tenant FastAPI + Next.js 16 platform with commit-keyed Graphify graphs, Graph-Aware RAG, and 8-module onboarding</text>
 <rect x="56" y="118" width="1488" height="146" rx="18" fill="#101016" stroke="#27272a" stroke-width="2"/>
 <text x="76" y="144" class="sec" style="fill:#818cf8">1. FRONTEND (NEXT.JS 16 + REACT 19 + TAILWIND + ZUSTAND)</text>
