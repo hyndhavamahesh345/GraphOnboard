@@ -42,7 +42,7 @@ GraphOnboard extends the open-source [CodebaseQA](https://github.com/ShreeBohara
 - **Per-User Encrypted GitHub Tokens**: Private repository tokens are encrypted at rest via Fernet derived from `AUTH_SECRET_KEY`, never returned in API responses, and isolated per owner.
 - **Demo Mode**: Preserved via `DEMO_MODE=true` for single-repository read/chat/learn demos without bypassing tenant isolation.
 
-### Preserved CodebaseQA Features
+### Core Platform Features
 - GitHub repository cloning & Tree-sitter parsing
 - Streaming SSE RAG chat & semantic search
 - Persona-based learning tracks, challenges (Bug Hunt, Code Trace, Fill-in-the-Blank), gamification (XP, levels, streaks, achievements), and CodeTour (`.tour`) export
@@ -82,7 +82,7 @@ flowchart LR
 ## Project Structure
 
 ```text
-codebaseqa/
+GraphOnboard/
 ├── README.md                                  # Project overview, setup, API & validation summary
 ├── LICENSE                                    # MIT License (Copyright (c) 2026 Shree Bohara)
 ├── docs/
