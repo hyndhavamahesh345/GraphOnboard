@@ -70,8 +70,6 @@ flowchart LR
   RAG --> DB
 ```
 
-![CodebaseQA / GraphOnboard architecture diagram](./docs/arch_final.png)
-
 | Layer | Technology | Location |
 |-------|------------|----------|
 | **Frontend** | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, React Flow (`@xyflow/react`), Zustand | `apps/web/` |
