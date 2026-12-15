@@ -81,6 +81,42 @@ flowchart LR
 
 ---
 
+## Project Structure
+
+```text
+codebaseqa/
+├── README.md                                  # Project overview, setup, API & validation summary
+├── LICENSE                                    # MIT License (Copyright (c) 2026 Shree Bohara)
+├── docs/
+│   ├── devonboard_arch.svg                    # 4-layer GraphOnboard architecture diagram
+│   ├── phase10_benchmark_click.json           # 20-question pallets/click evaluation benchmark
+│   ├── usability_study_protocol.md            # 5-developer usability study protocol
+│   └── deployment_postgres_redis.md           # PostgreSQL, Redis & security deployment guide
+│
+├── apps/
+│   ├── web/                                   # FRONTEND (Next.js 16, React 19, TypeScript)
+│   │   ├── package.json
+│   │   └── src/
+│   │       ├── lib/api-client.ts              # Typed REST client + JWT auth
+│   │       ├── app/                           # App Router pages (/, /login, /repos, /learn, /chat)
+│   │       └── components/                    # Branding, Hero, BentoGrid, RepoList, Graphify & Onboarding UI
+│   │
+│   └── api/                                   # BACKEND (FastAPI, SQLAlchemy, Graphify)
+│       ├── .env                               # Local secrets & AI provider config (gitignored)
+│       ├── requirements.txt
+│       ├── src/
+│       │   ├── main.py                        # FastAPI entrypoint & middleware
+│       │   ├── config.py                      # Settings (app_name="GraphOnboard")
+│       │   ├── dependencies.py                # DB/session & lazy resolve_dependency()
+│       │   ├── api/                           # REST routes (auth, repos, graphify, onboarding, chat, search) & GraphQL
+│       │   ├── core/                          # Auth, rate limiting, RepoManager, RAG pipeline
+│       │   ├── models/                        # SQLAlchemy models, migrations, Pydantic schemas
+│       │   └── services/                      # Indexing, Graphify, GraphRetrieval & Onboarding services
+│       └── tests/                             # Unit & integration test suites
+```
+
+---
+
 ## Quick Start
 
 ### Prerequisites
